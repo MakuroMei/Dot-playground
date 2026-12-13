@@ -1,0 +1,156 @@
+<!doctype html>
+<html lang="zh-Hant">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; form-action 'none'; base-uri 'none'">
+<title>字裡有鬼 | Pou 實驗 004</title>
+<style>
+:root{color-scheme:dark;--ink:#fff4d7;--muted:#bac7d0;--bg:#131b28;--panel:#1c2939;--line:#46586a;--yellow:#ffda80;--cyan:#9ce6e1;font:16px/1.55 system-ui,sans-serif}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--ink)}main{max-width:800px;margin:auto;padding:24px 14px 40px}
+h1,h2,p{margin:0}h1{font-size:clamp(2rem,9vw,3.4rem);line-height:1.16;margin:.16em 0}header p,#guide,small{color:var(--muted)}
+small.kicker{color:var(--yellow);font-weight:750;letter-spacing:.14em}header{margin-bottom:16px}
+.card{margin-top:12px;padding:12px;border-radius:14px;border:1px solid var(--line);background:var(--panel)}
+.grid{display:grid;gap:10px;grid-template-columns:repeat(2,minmax(0,1fr))}.grid>*{min-width:0}
+label{display:block;font-weight:700}.editor label{margin-bottom:4px}textarea{display:block;width:100%;min-height:100px;resize:vertical;background:#111a27;color:var(--ink);border:1px solid var(--line);border-radius:9px;padding:8px;line-height:1.4;font-size:1rem}
+button,select{min-height:44px;border-radius:9px;border:1px solid #61788b;background:#27374a;color:var(--ink);padding:6px 10px;font:inherit}
+button{cursor:pointer}button.primary{background:var(--yellow);border-color:var(--yellow);color:#19202a;font-weight:800}button:focus-visible,select:focus-visible,textarea:focus-visible,input:focus-visible{outline:3px solid var(--cyan);outline-offset:2px}
+.toolbar{display:flex;align-items:center;gap:7px;flex-wrap:wrap;margin-top:10px}label.check{display:flex;gap:8px;align-items:center;min-height:44px;font-size:.9rem}input{width:19px;height:19px}
+#guide{font-size:.8rem;margin-top:2px}#summary{font-weight:700;color:var(--cyan);overflow-wrap:anywhere}
+#status{font-size:.86rem;color:var(--muted);margin-top:4px}.case{margin:0;padding:9px 0;border:0;border-bottom:1px solid var(--line)}.case:last-child{border-bottom:0;padding-bottom:0}
+.case h3{font-size:.9rem;margin:0 0 4px}.loc{color:var(--muted);font-size:.8rem;display:block}.chips{display:flex;gap:4px;flex-wrap:wrap}
+.chip{display:inline-flex;max-width:100%;flex-direction:column;overflow-wrap:anywhere;border:1px solid var(--line);border-radius:6px;padding:2px 5px;background:#111a27}.chip small{font: .72rem/1.35 ui-monospace,monospace}.ghost{color:var(--yellow)}.context{color:var(--muted);font-size:.8rem;margin-left:.3em}
+</style>
+</head>
+<body><main>
+<header><small class="kicker">POU LAB / 004　·　文字照妖鏡</small><h1>字裡有鬼</h1><p>看起來一模一樣，為什麼搜尋不到？貼上兩段文字，把肉眼看不見的差異抓出來。</p></header>
+<section class="card editor" aria-label="輸入文字">
+<div class="grid">
+<div><label for="a">A｜原文</label><textarea id="a" rows="3" spellcheck="false" autocapitalize="off" autocomplete="off"></textarea></div>
+<div><label for="b">B｜對照</label><textarea id="b" rows="3" spellcheck="false" autocapitalize="off" autocomplete="off"></textarea></div>
+</div>
+<div class="toolbar"><button class="primary" id="compare">比對</button>
+<select id="sample" aria-label="載入示範"><option value="">載入示範…</option><option value="space">看不見的空格</option><option value="accent">重音長得一樣</option><option value="emoji">同一個表情？</option></select>
+<button id="clear">清空</button></div>
+<label class="check"><input id="nfc" type="checkbox">先把等價的組合字轉成同一種寫法（NFC）</label>
+<p id="guide">只比對貼進來的文字，不改原文、不保存、不上傳。瀏覽器會先統一貼入的換行，這不是檔案位元比對。</p>
+</section>
+<section id="out" class="card" aria-label="比對結果">
+<p id="summary" role="status" aria-atomic="true">先貼上文字，或載入一個示範。</p><p id="status" hidden></p><div id="results"></div>
+</section>
+</main>
+<script>
+'use strict';
+const LIMIT=12000, CELLS=400000, MAX_BLOCKS=32, MAX_CHIPS=45;
+const hiddenNames=new Map([
+  ['\u0020','半形空格'],['\u00a0','不換行空格'],['\u202f','窄不換行空格'],['\u3000','全形空格'],
+  ['\n','換行'],['\r','回車'],['\t','定位字元'],['\u00ad','軟連字號'],
+  ['\u200b','零寬空格'],['\u200c','零寬不連字'],['\u200d','零寬連字'],['\u2060','文字連接符'],
+  ['\ufeff','BOM／零寬不換行空格'],['\ufe0e','文字樣式選擇符'],['\ufe0f','表情樣式選擇符'],
+  ['\u034f','組合字素連接符'],['\u2800','空白盲文字元'],
+]);
+const special=/[\p{White_Space}\p{Cc}\p{Cf}\p{Cs}\p{Default_Ignorable_Code_Point}]/u;
+function identify(c){
+  const cp=c.codePointAt(0);
+  return {code:'U+'+cp.toString(16).toUpperCase().padStart(4,'0'),
+    name:hiddenNames.get(c)||(special.test(c)?'特殊／不可見字元':null),
+    glyph:/\p{Mark}/u.test(c)?'◌'+c:c};
+}
+function diff(a,b){
+  let start=0,ae=a.length,be=b.length;
+  while(start<ae&&start<be&&a[start]===b[start])start++;
+  while(ae>start&&be>start&&a[ae-1]===b[be-1]){ae--;be--;}
+  if(ae===start && be===start)return {blocks:[],coarse:false};
+  const n=ae-start,m=be-start;
+  if(!n||!m)return {blocks:[[start,ae,start,be]],coarse:false};
+  if((n+1)*(m+1)>CELLS)return {blocks:[[start,ae,start,be]],coarse:true};
+  const cols=m+1,d=new Uint16Array((n+1)*cols);
+  for(let i=n-1;i>=0;i--)for(let j=m-1;j>=0;j--){
+    const k=i*cols+j;
+    d[k]=a[start+i]===b[start+j]?1+d[k+cols+1]:Math.max(d[k+cols],d[k+1]);
+  }
+  const blocks=[];
+  let i=0,j=0,open=null;
+  while(i<n||j<m){
+    if(i<n&&j<m&&a[start+i]===b[start+j]){
+      if(open){blocks.push([open[0],start+i,open[1],start+j]);open=null;}
+      i++;j++;continue;
+    }
+    if(!open)open=[start+i,start+j];
+    if(i<n&&(j>=m||d[(i+1)*cols+j]>=d[i*cols+j+1]))i++;else j++;
+  }
+  if(open)blocks.push([open[0],start+i,open[1],start+j]);
+  return {blocks,coarse:false};
+}
+function analyze(a,b,nfc=false){
+  if(a.length>LIMIT||b.length>LIMIT)return {tooLong:true};
+  const same=a===b, equivalent=!same&&a.normalize('NFC')===b.normalize('NFC');
+  const left=Array.from(nfc?a.normalize('NFC'):a),right=Array.from(nfc?b.normalize('NFC'):b);
+  return {left,right,same,equivalent,...diff(left,right)};
+}
+const samples={
+  space:['訂單 ABC-123\n已出貨','訂單 ABC-\u200b123\n已出貨'],
+  accent:['café','cafe\u0301'],
+  emoji:['出發✈','出發✈\ufe0f']
+};
+const $=id=>document.getElementById(id);
+const el=(tag,text,cls)=>{const e=document.createElement(tag);if(text!=null)e.textContent=text;if(cls)e.className=cls;return e;};
+function safeContext(c){const i=identify(c);return i.name?'·':c;}
+function side(text,start,end,tag){
+  const root=el('div');
+  root.append(el('span',tag+'｜'+(start===end?'第 '+(start+1)+' 碼前無字元':start+1===end?'第 '+end+' 碼':'第 '+(start+1)+'–'+end+' 碼'),'loc'));
+  const before=text.slice(Math.max(0,start-5),start).map(safeContext).join('');
+  const after=text.slice(end,end+5).map(safeContext).join('');
+  if(before||after){
+    const ctx=el('span','附近：'+before+'[…]'+after,'context');ctx.dir='auto';root.append(ctx);
+  }
+  const chips=el('div',null,'chips');
+  if(start===end)chips.append(el('span','∅','ghost'));
+  for(let i=start;i<Math.min(end,start+MAX_CHIPS);i++){
+    const token=identify(text[i]); const chip=el('span',null,'chip');
+    chip.append(el('bdi',token.name||token.glyph,token.name?'ghost':null),el('small',token.code));
+    chips.append(chip);
+  }
+  if(end-start>MAX_CHIPS)chips.append(el('span','另有 '+(end-start-MAX_CHIPS)+' 碼未展開','loc'));
+  root.append(chips);return root;
+}
+function update(){
+  const a=$('a').value,b=$('b').value,nfc=$('nfc').checked;
+  const data=analyze(a,b,nfc);
+  $('results').replaceChildren();
+  const info=$('status');info.hidden=true;
+  if(!a&&!b){$('summary').textContent='先貼上文字，或載入一個示範。';return;}
+  if(data.tooLong){$('summary').textContent='文字太長。請縮短到每欄約 12,000 字以內（表情符號可能占 2 個單位）。';return;}
+  if(!data.blocks.length){
+    $('summary').textContent=data.same?'兩段文字完全相同。':'轉成 NFC 後相同；原本的字元組合不同。';
+  }else{
+    $('summary').textContent=data.coarse?'找到一大段不同；未逐字對齊。':'找到 '+data.blocks.length+' 處差異。';
+  }
+  const notes=['A '+data.left.length+' 碼 · B '+data.right.length+' 碼'];
+  if(nfc)notes.push('位置以 NFC 轉換後為準，輸入未改動。');
+  else if(data.equivalent)notes.push('這兩段是等價的寫法；勾選 NFC 可以確認。');
+  if(data.coarse)notes.push('差異區段太長，僅定位相同前後文之間的範圍。');
+  if(data.blocks.length>MAX_BLOCKS)notes.push('只展開前 '+MAX_BLOCKS+' 處。');
+  info.textContent=notes.join('　');info.hidden=false;
+  data.blocks.slice(0,MAX_BLOCKS).forEach(([as,ae,bs,be],i)=>{
+    const section=el('section',null,'case'),pair=el('div',null,'grid');
+    pair.append(side(data.left,as,ae,'A'),side(data.right,bs,be,'B'));
+    section.append(el('h3','差異 '+(i+1)),pair);$('results').append(section);
+  });
+}
+function stale(){
+  $('summary').textContent='文字已修改。按「比對」更新結果。';
+  $('status').hidden=true;$('results').replaceChildren();
+}
+$('compare').addEventListener('click',update);
+$('nfc').addEventListener('change',update);
+for(const id of ['a','b'])$(id).addEventListener('input',stale);
+$('clear').addEventListener('click',()=>{
+  $('a').value='';$('b').value='';$('nfc').checked=false;update();$('a').focus();
+});
+$('sample').addEventListener('change',e=>{
+  const sample=samples[e.target.value];if(!sample)return;
+  [$('a').value,$('b').value]=sample;$('nfc').checked=false;e.target.value='';update();
+});
+</script>
+</body></html>
