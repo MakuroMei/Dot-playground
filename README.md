@@ -28,6 +28,6 @@ node experiments/005-blind-beat/test.cjs
 
 004 的選用瀏覽器測試：`python experiments/004-text-ghost/browser-test.py /path/to/chromium`。
 
-005 的選用瀏覽器測試：`python experiments/005-blind-beat/browser-test.py /path/to/chromium`。
+005 的選用瀏覽器測試（含固定拍點與畫面卡頓）：`python experiments/005-blind-beat/browser-test.py /path/to/chromium`。
 
 [研究日誌](JOURNAL.md) · [瘋狂點子](IDEAS.md)

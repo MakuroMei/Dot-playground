@@ -48,6 +48,26 @@ with sync_playwright() as p:
     page.clock.run_for(11000)
     expect(phase).to_contain_text("時間到了")
     expect(tap).to_be_disabled()
+    # At 96 BPM, quantify the displayed guide, not just the scoring code.
+    page.locator("#speed").select_option("96")
+    page.evaluate("""() => {
+      window.cueTimes=[];
+      new MutationObserver(() => {
+        if (/^[1-5]$/.test(document.querySelector('#lamp').textContent)) cueTimes.push(performance.now());
+      }).observe(document.querySelector('#lamp'), {childList:true});
+    }""")
+    start.tap()
+    page.clock.run_for(3200)
+    expect(tap).to_be_enabled()
+    cues=page.evaluate("cueTimes")
+    assert len(cues)==5, cues
+    assert abs((cues[-1]-cues[0])/4-625)<=5, cues
+    start.tap()
+    start.tap()
+    # Simulate a clearly missed cue without affecting the other checks.
+    page.clock.fast_forward(1000)
+    expect(phase).to_contain_text("畫面延遲")
+    expect(tap).to_be_disabled()
     assert not requests and not errors, (requests,errors)
     browser.close()
 print("PASS: 320px offline, cue countdown, real touch/keyboard, chart, examples, cancel, timeout.")

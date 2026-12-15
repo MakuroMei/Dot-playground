@@ -49,7 +49,7 @@ svg{display:block;width:100%;height:auto;overflow:visible}#plot line.zero{stroke
 </main>
 <script>
 'use strict';
-const GUIDE=5, COUNT=8;
+const GUIDE=5, COUNT=8, MAX_CUE_DELAY=35;
 function measure(times,anchor,period){
   if(times.length!==COUNT||!Number.isFinite(anchor)||!Number.isFinite(period)||period<=0||times.some((x,i)=>!Number.isFinite(x)||(i&&x<=times[i-1])))throw Error('Invalid taps');
   const n=times.length,m=(n-1)/2, errors=times.map((t,i)=>t-anchor-(i+1)*period);
@@ -99,7 +99,9 @@ function tick(now){
   if(!run)return;
   const r=run;
   if(r.shown<GUIDE&&now>=r.next){
-    r.shown++;r.next=now+r.period;r.off=now+95;
+    // Stay on the original beat grid: a late frame must not shift later cues.
+    if(now-r.next>MAX_CUE_DELAY){reset('畫面延遲，這次不計。請重新開始。');return;}
+    r.shown++;r.next+=r.period;r.off=now+95;
     $('lamp').classList.add('on');$('lamp').textContent=r.shown;
     if(r.shown===GUIDE)r.anchor=now;
   }else if(now>=r.off){
