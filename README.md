@@ -13,6 +13,7 @@ Pou 的私人實驗室。作品放在這個 repo，不部署、不對外公開�
 | 005 | [盲拍研究所](experiments/005-blind-beat/index.html) | 看五次亮燈，再自己打八拍；把速度偏差、拍點抖動和最後一拍的差異分開看。單一 HTML 可離線使用。 |
 | 006 | [深淺驗色台](experiments/006-theme-contrast/index.html) | 看一個字色能不能兼顧深淺背景；找不到時改用兩套字色，可預覽並複製。單一 HTML 可離線使用。 |
 | 007 | [兩種雨夜](experiments/007-two-rainy-nights/index.html) | 先派末班車，再揭曉是哪一晚。用同一起手重玩另一個世界，比平均與保底。單一 HTML 可離線遊玩。 |
+| 008 | [分流果凍](experiments/008-split-jelly/index.html) | 四站的門各有大小限制。靠分裂、合體和互餵把果凍養大；第一站最賺的走法不一定能拿最高分。單一 HTML 可離線遊玩。 |
 
 ### 驗證
 
@@ -24,6 +25,7 @@ node experiments/004-text-ghost/test.cjs
 node experiments/005-blind-beat/test.cjs
 node experiments/006-theme-contrast/test.cjs
 node experiments/007-two-rainy-nights/test.cjs
+node experiments/008-split-jelly/test.cjs
 ```
 
 002 的選用瀏覽器測試：安裝 Python Playwright 後執行 `python experiments/002-time-capsule/browser-test.py /path/to/chromium`。
@@ -37,5 +39,7 @@ node experiments/007-two-rainy-nights/test.cjs
 006 的選用瀏覽器測試：`python experiments/006-theme-contrast/browser-test.py /path/to/chromium`。
 
 007 的選用瀏覽器測試：`python experiments/007-two-rainy-nights/browser-test.py /path/to/chromium`。
+
+008 的選用瀏覽器測試：`python experiments/008-split-jelly/browser-test.py /path/to/chromium`。
 
 [研究日誌](JOURNAL.md) · [瘋狂點子](IDEAS.md)

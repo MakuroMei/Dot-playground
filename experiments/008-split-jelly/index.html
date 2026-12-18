@@ -1,0 +1,135 @@
+<!doctype html>
+<html lang="zh-TW">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'">
+<title>分流果凍｜Pou 實驗 008</title>
+<style>
+*{box-sizing:border-box}body{margin:0;background:#141b29;color:#f4f0df;color-scheme:dark;font:16px/1.55 system-ui,sans-serif}main{max-width:540px;margin:auto;padding:16px}
+h1,h2,p{margin:0 0 8px}section{margin:12px 0;padding:12px;border-radius:12px;background:#242e43}#actions{display:grid;grid-template-columns:repeat(2,1fr);gap:8px}
+button{min-height:46px;border:1px solid #7892b1;border-radius:8px;color:#f4f0df;background:#33425c;font:inherit;padding:6px}button:disabled{opacity:.5}
+.pair{display:grid;grid-template-columns:1fr 1fr;text-align:center;margin-bottom:8px}.well{display:grid;place-items:center;gap:3px;min-height:104px;border-block:1px dashed #7892b1}.blob{display:grid;place-items:center;width:var(--size);height:var(--size);border-radius:50%;background:#bdebab;color:#151f16;font-weight:700}.well+ .well .blob{background:#ffd78a;color:#281607}#adjust{display:flex;gap:8px;flex-wrap:wrap}button:focus-visible,input:focus-visible{outline:3px solid #ffd78a;outline-offset:2px}summary{min-height:44px;padding:8px 0;cursor:pointer}
+label{display:block}input[type=range]{width:100%;min-height:36px;accent-color:#ffd78a}small{display:block;color:#d4e2f3}strong{color:#ffd78a}
+table{width:100%;border-collapse:collapse}th,td{padding:4px;text-align:left}tr[aria-current]{background:#33425c}#message{min-height:3em}
+#eyebrow{font-size:.8rem;font-weight:750;letter-spacing:.12em;color:#bcf1ae}h1{font-size:clamp(2rem,9vw,3.2rem);line-height:1.12}
+#adjust{display:grid;grid-template-columns:1fr 1fr;gap:6px}#splitgo{grid-column:1/-1;background:#bcf1ae;border-color:#bcf1ae;color:#172719;font-weight:750}#split{margin-top:9px;border-top:1px solid #546882;padding-top:9px}
+#gateNow,#opener{font-size:.9rem;color:#d8e4f6}#pair{gap:7px;margin-top:8px}.well{min-width:0}input[type=range]{margin:0}
+#message:not(:empty){margin-top:8px}#message:empty{min-height:0}button:not(:disabled){cursor:pointer}
+#result details{border-top:1px solid #546882;margin-bottom:8px}ol{margin-top:0;padding-left:1.55rem}
+[hidden]{display:none!important}
+</style>
+<main>
+<header><div id="eyebrow">POU LAB / 008　·　四站益智</div><h1>分流果凍</h1><p>你有 12 格果凍。分成兩顆能同時過門；合體才能吃到大門的獎勵。過四站後，果凍越多越好。</p></header>
+<section><h2 id="stage" tabindex="-1"></h2><p id="state"></p><p id="gateNow"></p><div class="pair" id="pair" aria-hidden="true"></div>
+<div id="choice"><div id="actions"></div><div id="split" hidden>
+<label for="ratio">分裂比例（左／右） <output id="ratioout"></output></label>
+<input id="ratio" type="range" min="2" value="2"><div id="adjust"><button type="button" id="less" aria-label="左邊減一格">左 −1</button><button type="button" id="more" aria-label="左邊加一格">左 +1</button><button type="button" id="splitgo">用這個比例分裂</button></div></div></div>
+<p id="message" role="status" aria-live="polite"></p><div id="result" hidden><p id="summary"></p><p id="opener"></p><details><summary>看一條最高分路線</summary><ol id="example"></ol></details></div>
+<button id="undo" type="button">退回一步</button> <button id="reset" type="button">重來</button>
+</section>
+<section><h2>四站的門</h2><p>每站選一次操作，再過門。門只看自己這邊的果凍大小；符合才加料，不符合也能通過。分裂或互餵後，每顆至少留 2 格；互餵一次移 2 格。</p>
+<table><thead><tr><th scope="col">站</th><th scope="col">左門</th><th scope="col">右門</th></tr></thead><tbody id="gates"></tbody></table>
+</section>
+</main>
+<script>
+// Deterministic rules. A move is chosen once before each pair of gates.
+// State is [left,right]. A gate [min,max,bonus] pays for each existing
+// blob in its size window, independently. No score is awarded for waiting.
+const ACTIONS=(l,r)=>{
+  const m=l+r;
+  if(!l||!r)return [
+    ['整顆向左',m,0],['整顆向右',0,m],
+    ...Array.from({length:m-3},(_,i)=>['分裂 '+(i+2)+'／'+(m-i-2),i+2,m-i-2])
+  ];
+  const moves=[['維持分流',l,r],['合體向左',m,0],['合體向右',0,m]];
+  if(l>=4)moves.push(['左餵右 2',l-2,r+2]);
+  if(r>=4)moves.push(['右餵左 2',l+2,r-2]);
+  return moves;
+};
+function score(a,g){return a&&a>=g[0]&&a<=g[1]?a+g[2]:a;}
+function branches(state,gate){
+  return ACTIONS(...state).map(([move,l,r])=>({move,before:[l,r],after:[score(l,gate[0]),score(r,gate[1])]}));
+}
+const sum=([l,r])=>l+r;
+function solve(gates,start=[12,0],banned=/^$/){
+  const seen=new Map();
+  function at(i,state){
+    if(i===gates.length)return {score:sum(state),path:[]};
+    const key=i+':'+state.join(',');
+    if(seen.has(key))return seen.get(key);
+    const options=branches(state,gates[i]).filter(b=>!banned.test(b.move));
+    const best=options.map(b=>{const next=at(i+1,b.after);return {score:next.score,path:[b,...next.path]};}).reduce((a,b)=>a.score>=b.score?a:b);
+    seen.set(key,best);return best;
+  }
+  return at(0,start);
+}
+function greedy(gates,start=[12,0]){
+  let state=start;
+  return gates.map(g=>{
+    const result=branches(state,g).reduce((a,b)=>sum(a.after)>=sum(b.after)?a:b);
+    state=result.after;return result;
+  });
+}
+function openingScores(gates,start=[12,0]){
+  return branches(start,gates[0]).map(b=>({...b,optimum:solve(gates.slice(1),b.after).score}));
+}
+const LEVEL=[[[5,5,2],[6,10,4]],[[13,17,7],[2,2,6]],[[11,12,7],[2,4,4]],[[8,9,3],[4,5,5]]];
+const $=id=>document.getElementById(id);
+const start=[12,0];
+const gateLabel=([l,r,n])=>(l===r?l:l+'–'+r)+' 格，獎勵 +'+n;
+let history=[];
+function render(){
+ const i=history.length,state=history.at(-1)?.after??start,finished=i===LEVEL.length;
+ $('stage').textContent=finished?'過關結算':'第 '+(i+1)+' 站';
+ $('state').textContent='左 '+state[0]+' 格｜右 '+state[1]+' 格｜共 '+sum(state)+' 格';
+ $('gateNow').textContent=finished?'':'這站：左門 '+gateLabel(LEVEL[i][0])+'｜右門 '+gateLabel(LEVEL[i][1]);
+ $('gateNow').hidden=finished;
+ $('pair').innerHTML=state.map((n,k)=>'<div class="well"><small>'+['左槽','右槽'][k]+'</small>'+(n?'<span class="blob" style="--size:'+Math.min(78,26+9*Math.sqrt(n))+'px">'+n+'</span>':'<span>—</span>')+'</div>').join('');
+ $('choice').hidden=finished;$('result').hidden=!finished;$('undo').disabled=!i;
+ $('gates').innerHTML=LEVEL.map((g,k)=>'<tr'+(i===k?' aria-current="step"':'')+'><th scope="row">'+(k+1)+'</th>'+g.map(([lo,hi,bonus])=>'<td>'+(lo===hi?lo:lo+'–'+hi)+' → +'+bonus+'</td>').join('')+'</tr>').join('');
+ if(finished){
+   const best=solve(LEVEL);
+   $('summary').textContent='你累積了 '+sum(state)+' 格；這張地圖的最高分是 '+best.score+' 格。';
+   const first=history[0],cap=solve(LEVEL.slice(1),first.after).score;
+   $('opener').textContent='你的第一站拿到 '+(sum(first.after)-12)+' 格獎勵；沿著這個起手，後面最多能讓總量達到 '+cap+' 格。';
+   $('example').innerHTML=best.path.map(b=>'<li>'+b.move+' → '+b.after.join('／')+'</li>').join('');
+   return;
+ }
+ const visible=branches(state,LEVEL[i]).filter(b=>!b.move.startsWith('分裂'));
+ $('actions').replaceChildren(...visible.map(b=>{
+   const button=document.createElement('button');button.type='button';button.textContent=b.move;
+   const preview=document.createElement('small');preview.textContent='通過後 '+b.after.join('／');
+   button.append(preview);button.addEventListener('click',()=>act(b));return button;
+ }));
+ const canSplit=(!state[0]||!state[1])&&sum(state)>=4;
+ $('split').hidden=!canSplit;
+ if(canSplit){$('ratio').max=sum(state)-2;$('ratio').value=Math.floor(sum(state)/2);refreshRatio();}
+}
+function refreshRatio(){
+ const i=history.length,state=history.at(-1)?.after??start,a=Number($('ratio').value);
+ const b=branches(state,LEVEL[i]).find(x=>x.move.startsWith('分裂')&&x.before[0]===a);
+ $('less').disabled=a<=2;$('more').disabled=a>=sum(state)-2;
+ $('ratioout').textContent=a+'／'+(sum(state)-a);
+ $('splitgo').textContent=b?'分裂 → 通過後 '+b.after.join('／'):'用這個比例分裂';
+}
+function act(b){
+ history.push(b);
+ $('message').textContent=b.move+'：左 '+b.before[0]+' → '+b.after[0]+'，右 '+b.before[1]+' → '+b.after[1]+'。';
+ render();$('stage').focus({preventScroll:true});
+}
+$('ratio').addEventListener('input',refreshRatio);
+for(const [id,delta] of [['less',-1],['more',1]])$(id).addEventListener('click',()=>{
+ const i=history.length,state=history.at(-1)?.after??start;
+ if(i===LEVEL.length||$('split').hidden)return;
+ $('ratio').value=Math.max(2,Math.min(sum(state)-2,Number($('ratio').value)+delta));refreshRatio();
+});
+$('splitgo').addEventListener('click',()=>{
+ const i=history.length,state=history.at(-1)?.after??start;
+ if(i===LEVEL.length)return;
+ const b=branches(state,LEVEL[i]).find(x=>x.move.startsWith('分裂')&&x.before[0]===Number($('ratio').value));if(b)act(b);
+});
+$('undo').addEventListener('click',()=>{history.pop();$('message').textContent='已退回上一站。';render();$('stage').focus({preventScroll:true});});
+$('reset').addEventListener('click',()=>{history=[];$('message').textContent='已重來。';render();$('stage').focus({preventScroll:true});});
+render();
+</script>
+</html>
