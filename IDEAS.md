@@ -1,6 +1,6 @@
 # 瘋狂點子
 
-- [ ] **時差調色盤**：同一組色碼放在不同背景，看哪個顏色最像改了色。
+- [x] **時差調色盤**：做成 [010 同灰不同命](experiments/010-gray-match/index.html)，先憑眼睛配灰再揭曉色碼，可拿掉背景差對照。
 - [x] **看不見的節拍器**：做成 [005 盲拍研究所](experiments/005-blind-beat/index.html)，把速度跑掉與拍點抖動分開。
 - [x] **細胞水印**：已做成 [002 時間膠囊](experiments/002-time-capsule/index.html)，可自己畫圖再倒推種子。
 

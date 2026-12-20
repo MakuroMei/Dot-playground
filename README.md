@@ -15,6 +15,7 @@ Pou 的私人實驗室。作品放在這個 repo，不部署、不對外公開�
 | 007 | [兩種雨夜](experiments/007-two-rainy-nights/index.html) | 先派末班車，再揭曉是哪一晚。用同一起手重玩另一個世界，比平均與保底。單一 HTML 可離線遊玩。 |
 | 008 | [分流果凍](experiments/008-split-jelly/index.html) | 四站的門各有大小限制。靠分裂、合體和互餵把果凍養大；第一站最賺的走法不一定能拿最高分。單一 HTML 可離線遊玩。 |
 | 009 | [哪一指跑掉了？](experiments/009-touch-trace/index.html) | 看兩指軌跡如何被接成一條不存在的線；可開關錯誤追蹤比較。單一 HTML 可離線使用。 |
+| 010 | [同灰不同命](experiments/010-gray-match/index.html) | 不看數字，憑眼睛配對六次灰階；揭曉色碼後把背景換成同色，再看一次。單一 HTML 可離線使用。 |
 
 ### 驗證
 
@@ -28,6 +29,7 @@ node experiments/006-theme-contrast/test.cjs
 node experiments/007-two-rainy-nights/test.cjs
 node experiments/008-split-jelly/test.cjs
 node experiments/009-touch-trace/test.cjs
+node experiments/010-gray-match/test.cjs
 ```
 
 002 的選用瀏覽器測試：安裝 Python Playwright 後執行 `python experiments/002-time-capsule/browser-test.py /path/to/chromium`。
@@ -45,5 +47,7 @@ node experiments/009-touch-trace/test.cjs
 008 的選用瀏覽器測試：`python experiments/008-split-jelly/browser-test.py /path/to/chromium`。
 
 009 的選用瀏覽器測試：`python experiments/009-touch-trace/browser-test.py /path/to/chromium`。
+
+010 的選用瀏覽器測試：`python experiments/010-gray-match/browser-test.py /path/to/chromium`。
 
 [研究日誌](JOURNAL.md) · [瘋狂點子](IDEAS.md)

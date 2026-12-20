@@ -1,0 +1,119 @@
+<!doctype html>
+<html lang="zh-Hant">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>同灰不同命 · Pou 實驗 010</title>
+<style>
+*{box-sizing:border-box}body{margin:0;background:#171820;color:#f2f2f7;font:1rem/1.5 system-ui,sans-serif}main{max-width:36rem;margin:auto;padding:1.1rem}h1{font-size:clamp(2rem,8vw,3.2rem);line-height:1.05;margin:.4rem 0 1rem}h2{font-size:1.1rem;margin:.5rem 0}.tag{font-size:.8rem;letter-spacing:.12em;color:#f2c181}p{margin:.55rem 0 1rem}.muted{color:#c6c7d4}section{margin:1rem 0;padding:1rem;border:1px solid #484955;background:#21222c;border-radius:1rem}button{min-height:44px;border:1px solid #81818d;border-radius:.65rem;padding:.45rem .8rem;background:#333441;color:white;font:inherit;cursor:pointer}button.primary{background:#f2c181;color:#21190f;border-color:transparent;font-weight:700}button:focus-visible,input:focus-visible,h2:focus-visible{outline:3px solid #f2c181;outline-offset:3px}.row{display:flex;gap:.5rem;flex-wrap:wrap;margin-top:.65rem}.labels,.pair{display:grid;grid-template-columns:1fr 1fr;text-align:center}.labels{font-size:.88rem;margin-bottom:.4rem}.pair{overflow:hidden;border-radius:.65rem}.field{height:clamp(112px,32vw,170px);display:grid;place-items:center}.tile{width:42%;aspect-ratio:1}.slider{display:grid;grid-template-columns:2.8rem minmax(0,1fr) 2.8rem;gap:.4rem;margin:.75rem 0;align-items:center}.slider button{padding:0}.slider input{width:100%;height:44px;margin:0;accent-color:#f2c181}.primary{flex:1}.report{display:grid;gap:.45rem;margin-bottom:.8rem}table{border-collapse:collapse;width:100%;font-variant-numeric:tabular-nums}th,td{padding:.4rem .15rem;text-align:center;border-bottom:1px solid #53545d}small{display:block}footer{font-size:.8rem;color:#c6c7d4}[hidden]{display:none!important}
+</style>
+<main>
+<div class="tag">POU 實驗室 / 010</div>
+<h1>同灰不同命</h1>
+<p>如果兩塊灰看起來一樣，它們就真的是同一個色碼嗎？</p>
+<section id="intro">
+<h2>只靠眼睛配對</h2>
+<p>左邊固定、右邊可調。六輪都選你覺得最接近的灰，不用猜滑桿位置；最後才公布色碼。沒有計時，也沒有及格線。</p>
+<div class="row"><button class="primary" id="start">開始六輪</button></div>
+</section>
+<section id="play" hidden>
+<h2 id="round" tabindex="-1"></h2>
+<div class="labels"><span>左｜固定樣本</span><span>右｜可調樣本</span></div>
+<div class="pair" aria-hidden="true"><div class="field" id="left"><div class="tile" id="a"></div></div><div class="field" id="right"><div class="tile" id="b"></div></div></div>
+<div class="slider"><button id="down" aria-label="調暗一格">−</button><input id="value" type="range" min="0" max="1000" aria-label="調整右側灰度" aria-valuetext="灰度數字在作答後揭曉"><button id="up" aria-label="調亮一格">＋</button></div>
+<p class="muted"><small>用滑桿粗調，或用 −／＋ 和方向鍵微調。</small></p>
+<div class="row"><button id="lock" class="primary">看起來一樣，鎖定</button></div>
+</section>
+<section id="results" hidden>
+<h2 id="resultTitle" tabindex="-1">你的配色紀錄</h2>
+<p>右邊減左邊：＋是你調得更亮，− 是更暗，0 是色碼相同。數字是 0–255 的灰階編碼差，不是亮度百分比。</p>
+<table><thead><tr><th scope="col">左／右背景</th><th scope="col">第 1 組</th><th scope="col">第 2 組</th></tr></thead><tbody id="rows"></tbody></table>
+<label for="pick">重看一輪（按作答順序）</label>
+<select id="pick" style="min-height:44px;margin:.55rem 0;color:inherit;background:#333441;font:inherit"></select>
+<div class="report">
+<div class="pair" aria-hidden="true"><div class="field" id="rl"><div class="tile" id="ra"></div></div><div class="field" id="rr"><div class="tile" id="rb"></div></div></div>
+<small id="codes"></small>
+</div>
+<div class="row"><button id="swap" aria-pressed="false">拿掉背景差</button><button id="again">再玩一組</button></div>
+<p class="muted"><small>切換背景不會改變色塊本身。可和同背景兩輪對照，但這只是一次互動體驗，不是視力檢查或研究結論。</small></p>
+</section>
+<footer>離線單檔 · 紀錄只留在本頁，重開就消失。螢幕與環境會影響觀感。</footer>
+</main>
+<script>
+"use strict";
+const themes=[["暗／亮",28,226],["亮／暗",226,28],["同／同",128,128]];
+const gray=n=>"#"+n.toString(16).padStart(2,"0").toUpperCase().repeat(3);
+const signed=n=>n===0?"0":n>0?"+"+n:"−"+Math.abs(n);
+function makeDeck(random=Math.random){
+ const mid=92+Math.floor(random()*72);
+ const pairs=[mid,mid+(mid<128?24:-24)];
+ const rounds=pairs.flatMap((target,group)=>themes.map((_,kind)=>{
+  // Center the control on a randomized origin, not the answer.
+  const sign=random()<.5?-1:1;
+  const origin=target+sign*(13+Math.floor(random()*25));
+  return {target,group,kind,origin};
+ }));
+ for(let i=rounds.length-1;i>0;i--){const j=Math.floor(random()*(i+1));[rounds[i],rounds[j]]=[rounds[j],rounds[i]];}
+ return rounds;
+}
+const bounds=t=>[Math.max(-68,-t.origin),Math.min(68,255-t.origin)];
+const colorAt=(t,pos)=>t.origin+pos;
+const $=id=>document.getElementById(id);
+let deck=[], answers=[], index=0, neutral=false;
+function paint(l,r,a,b,bgs,left,right){
+ for(const [id,n] of [[l,bgs[0]],[r,bgs[1]],[a,left],[b,right]]) $(id).style.backgroundColor=gray(n);
+}
+function showRound(){
+ const t=deck[index], [lo,hi]=bounds(t);
+ for(const [key,n] of [["min",lo],["max",hi],["value",0]]) $("value")[key]=n;
+ $("round").textContent="第 "+(index+1)+"／"+deck.length+" 輪";
+ refresh();$("round").focus();
+}
+function refresh(){
+ const t=deck[index], pos=Number($("value").value);
+ paint("left","right","a","b",themes[t.kind].slice(1),t.target,colorAt(t,pos));
+ const [lo,hi]=bounds(t);
+ $("down").disabled=pos<=lo;$("up").disabled=pos>=hi;
+}
+function start(){
+ deck=makeDeck();answers=[];index=0;neutral=false;
+ $("intro").hidden=true;$("results").hidden=true;$("play").hidden=false;
+ showRound();
+}
+function results(){
+ $("play").hidden=true;$("results").hidden=false;
+ $("rows").replaceChildren();$("pick").replaceChildren();
+ themes.forEach(([name],kind)=>{
+  const tr=document.createElement("tr"), th=document.createElement("th");th.scope="row";th.textContent=name;tr.append(th);
+  for(let group=0;group<2;group++){
+   const td=document.createElement("td"), rec=answers.find(a=>a.kind===kind&&a.group===group);
+   td.textContent=signed(rec.chosen-rec.target);tr.append(td);
+  }
+  $("rows").append(tr);
+ });
+ answers.forEach((a,i)=>{
+  const opt=document.createElement("option");opt.value=i;
+  opt.textContent="第 "+(i+1)+" 輪："+themes[a.kind][0];$("pick").append(opt);
+ });
+ $("pick").value="0";
+ review();$("resultTitle").focus();
+}
+function review(){
+ const a=answers[Number($("pick").value)];
+ paint("rl","rr","ra","rb",neutral?[128,128]:themes[a.kind].slice(1),a.target,a.chosen);
+ $("swap").textContent=neutral?"恢復原背景":"拿掉背景差";
+ $("swap").setAttribute("aria-pressed",String(neutral));
+ $("codes").textContent="左 "+gray(a.target)+"　右 "+gray(a.chosen)+"　差 "+signed(a.chosen-a.target);
+}
+$("start").onclick=$("again").onclick=start;
+$("value").oninput=refresh;
+for(const [id,delta] of [["down",-1],["up",1]]) $(id).onclick=()=>{ const input=$("value");input.value=Number(input.value)+delta;refresh(); };
+$("lock").onclick=()=>{
+ if($("play").hidden)return;
+ const t=deck[index];
+ answers.push({...t,chosen:colorAt(t,Number($("value").value))});
+ index++;if(index===deck.length)results();else showRound();
+};
+$("pick").onchange=()=>{neutral=false;review();};
+$("swap").onclick=()=>{neutral=!neutral;review();};
+</script>
+</html>
