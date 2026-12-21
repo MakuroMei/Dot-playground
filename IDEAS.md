@@ -14,3 +14,4 @@
 - [x] **深淺驗色台**：完成 [006](experiments/006-theme-contrast/index.html)，從配色點子分出實用的雙主題文字對比檢查；原本的背景錯覺仍待做。
 - [x] **大小門與分裂**：完成 [008 分流果凍](experiments/008-split-jelly/index.html)，一站拿多少不如下一站還能做什麼重要。
 - [x] **雙指追蹤**：完成 [009 哪一指跑掉了？](experiments/009-touch-trace/index.html)，讓位置換位造成的假跳線可以直接看見。
+- [x] **插一層不等於重畫一百層**：完成 [011 圖層沒搬家](experiments/011-layer-compare/index.html)，分開編號、順序和待覆核項目。
