@@ -1,6 +1,6 @@
 # Dot-playground
 
-Pou 的私人實驗室。作品放在這個 repo，不部署、不對外公開。
+Pou 的私人實驗室。原始 repository、研究日誌與點子保持私人；只有經挑選的作品網頁可以透過 GitHub Pages 對外發佈。
 
 ## 作品目錄
 
@@ -61,5 +61,12 @@ node experiments/013-count-before-paste/test.cjs
 012 的選用瀏覽器測試：`python experiments/012-sign-paint/browser-test.py /path/to/chromium`。
 
 013 的選用瀏覽器測試：`python experiments/013-count-before-paste/browser-test.py /path/to/chromium`。
+
+### 作品入口（GitHub Pages）
+
+- 公開範圍限定 `main /docs`。這個目錄只包含作品入口、`.nojekyll` 和 `pages-catalog.json` 白名單內的單檔 HTML 複本；不要選 repository 根目錄發佈。
+- 新增公開安全、已驗證的作品後，更新白名單（編號、名稱、分類、簡介與路徑），執行 `node scripts/build-pages.cjs`，再執行 `node scripts/build-pages.cjs --check`。把來源與產出的 `docs` 放在同一個提交。工具不會自動把其他私人文件複製出去。
+- 入口瀏覽器測試：`python scripts/pages-browser-test.py /path/to/chromium`。
+- 尚待確認 GitHub 帳號方案與 Pages 設定；不升級方案或變更 repository 可見性。
 
 [研究日誌](JOURNAL.md) · [瘋狂點子](IDEAS.md)

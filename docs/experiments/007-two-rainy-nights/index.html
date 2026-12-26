@@ -1,0 +1,166 @@
+<!doctype html>
+<html lang="zh-Hant">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'">
+<title>兩種雨夜 | Pou 實驗 007</title>
+<style>
+:root{color-scheme:dark;--bg:#101820;--panel:#1b2731;--line:#394955;--ink:#f7f0df;--muted:#b7c4cb;--gold:#ffd475;font:16px/1.5 system-ui,sans-serif}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--ink)}main{max-width:680px;margin:auto;padding:18px 14px 40px}
+h1,h2,p{margin:0}h1{font-size:clamp(1.85rem,8vw,3rem);line-height:1.12}h2{font-size:1.2rem}p+p{margin-top:.45rem}
+header{padding:16px 0}header p{margin-top:8px}.eyebrow{color:var(--gold);font-size:.76rem;font-weight:750;letter-spacing:.18em}
+.muted,small{color:var(--muted)}small{font-size:.82rem}
+section,details{border:1px solid var(--line);border-radius:14px;background:var(--panel);padding:12px;margin-top:10px}
+select,button{min-height:44px;border:1px solid #566c7a;background:#243542;color:var(--ink);border-radius:10px;padding:8px 10px;font:inherit}button:not(:disabled),select,summary{cursor:pointer}button:disabled{opacity:.64}select:focus-visible,button:focus-visible,summary:focus-visible{outline:3px solid var(--gold);outline-offset:2px}
+#setup,.board-head,.foot,.review-actions{display:flex;align-items:center;flex-wrap:wrap;gap:8px;justify-content:space-between}
+#stats{font-variant-numeric:tabular-nums}.accent,strong{color:var(--gold)}#routes{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:6px;margin:12px 0 7px}
+.route{display:flex;flex-direction:column;align-items:flex-start;min-height:98px;text-align:left;padding:6px;border-top:4px solid var(--route);width:100%}
+.route b{font-size:1.02rem}.route small{display:block}.route[data-r="0"]{--route:#75dfba}.route[data-r="1"]{--route:#95beff}.route[data-r="2"]{--route:#f5a5c9}
+#wait{white-space:nowrap}#notice{font-size:.88rem;min-height:1.32rem}.danger{color:#ffadac}
+summary{min-height:32px;font-weight:650}summary::marker{color:var(--gold)}
+dl{margin:0;display:grid;grid-template-columns:2.85rem 1fr;gap:3px 8px;font-size:.88rem}dt{color:var(--gold);white-space:nowrap}dd{margin:0;color:var(--muted)}
+#review h2,#review p,#review .review-actions{margin-bottom:8px}#review button{border-color:#bca268}
+table{width:100%;border-collapse:collapse;font-size:.86rem;margin:.65em 0}th,td{text-align:right;padding:4px 3px;border-bottom:1px solid var(--line)}th:first-child{text-align:left}tr.chosen{background:#333649;color:var(--gold)}.worlds{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:7px}.worlds ol{padding-left:1.5em;font-size:.83rem;margin:.3em 0}.worlds h3{margin:.3em 0;font-size:.95rem}#scenario{margin-top:8px;color:var(--gold)}#stories[hidden],[hidden]{display:none!important}footer{margin-top:18px;color:var(--muted);font-size:.8rem}
+</style>
+</head>
+<body>
+<main>
+<header><div class="eyebrow">POU LAB / 007　·　末班調度室外傳</div><h1>兩種雨夜</h1><p>下雨或停雨，各有一半機會。兩種夜晚的開局都一樣；第一班車發出去後，才知道今晚是哪一種。</p></header>
+<div id="setup"><button id="reset">重新抽一晚</button><p id="scenario" role="status"></p></div>
+<section id="board" aria-label="調度台">
+<div class="board-head"><h2 id="turn" tabindex="-1"></h2><div id="stats"></div></div>
+<div id="routes"></div>
+<div class="foot"><button id="wait">留車一回合</button><span id="risk" class="danger"></span></div>
+<p id="notice" class="muted" role="status" aria-atomic="true"></p>
+</section>
+<section id="review" hidden>
+<h2 id="result" tabindex="-1"></h2><p id="comparison"></p><p>同一起手，接下來若每步都調度得最好：</p>
+<table id="matrix" aria-label="各種起手在兩個夜晚的最高可載人數"><thead><tr><th scope="col">起手</th><th scope="col">停雨</th><th scope="col">大雨</th><th scope="col">平均</th><th scope="col">最少</th></tr></thead><tbody></tbody></table>
+<p id="lesson"></p><p id="records" class="muted"></p><div class="review-actions"><button id="alternate">用同一起手，玩另一晚</button></div></section>
+<details id="forecast" open><summary id="forecast-title">後續到站班表</summary><dl id="arrivals"></dl></details>
+<details id="stories"><summary>先看兩種可能的班表（各 50%）</summary><p class="muted">下面列出兩種都可能發生的班表，不透露抽到哪個。前三輪的到站相同。</p><div class="worlds" id="possibilities"></div></details>
+<details><summary>調度規則</summary>
+<p>每回合只能發一班，最多載 3 人。車子下一回合不能跑同一路線；發別線或留車一回合後就能再跑。每站先載最早等不及的人。</p>
+<p>「本輪到期」的人這回合仍可上車，發完車後才離開。不靠手速。第一輪只知道兩種可能，第二輪起公布抽到的班表。收班後可以沿用原本第一步，試試另一個夜晚。</p>
+</details>
+<footer>可離線遊玩 · 不計時、不需要帳號</footer>
+</main>
+<script>
+'use strict';
+const T=8, CAP=3, WAIT=3;
+const names=['港邊','山線','夜市','留車'];
+function make(seed){
+  let x=seed; const n=k=>((x=(Math.imul(x,1664525)+1013904223)>>>0)>>>16)%k;
+  const groups=[];
+  for(let t=0;t<T;t++){
+    const routes= t<3 ? 2 : 1+n(2), r=n(3);
+    for(let j=0;j<routes;j++)groups.push([(r+j)%3,t,Math.min(T-1,t+n(4)),1+n(3)]);
+  }
+  return groups;
+}
+const initial=groups=>({t:0,last:WAIT,q:groups.map(g=>g[3]),saved:0,lost:0,log:[]});
+const on=(g,i,s)=>g[i][1]<=s.t&&s.t<=g[i][2];
+function options(g,s){
+  return s.t>=T?[]:[0,1,2].filter(r=>r!==s.last&&g.some((a,i)=>a[0]===r&&s.q[i]&&on(g,i,s))).concat(WAIT);
+}
+function step(g,s,r){
+  if(!options(g,s).includes(r))throw Error('Illegal dispatch');
+  const q=s.q.slice(), by=[0,0,0], lostBy=[0,0,0];
+  let seats=CAP;
+  const picked=g.map((_,i)=>i).filter(i=>g[i][0]===r&&on(g,i,s)).sort((a,b)=>g[a][2]-g[b][2]||a-b);
+  for(const i of picked){const count=Math.min(seats,q[i]);q[i]-=count;seats-=count;by[r]+=count;}
+  for(let i=0;i<q.length;i++)if(g[i][2]===s.t){lostBy[g[i][0]]+=q[i];q[i]=0;}
+  return {t:s.t+1,last:r,q,saved:s.saved+CAP-seats,lost:s.lost+lostBy.reduce((a,b)=>a+b,0),
+    log:[...s.log,{r,board:CAP-seats,lostBy}]};
+}
+function solve(g,start=initial(g)){
+  const cache=new Map();
+  function walk(s){
+    if(s.t===T)return {gain:0,path:[]};
+    const key=[s.t,s.last,s.q.join('')].join('/');
+    if(cache.has(key))return cache.get(key);
+    let best={gain:-1,path:[]};
+    for(const r of options(g,s)){
+      const ns=step(g,s,r),rest=walk(ns),gain=ns.saved-s.saved+rest.gain;
+      if(gain>best.gain)best={gain,path:[r,...rest.path]};
+    }
+    cache.set(key,best);return best;
+  }
+  return walk(start);
+}
+const worldNames=['停雨','大雨'];
+const shared=make(19).filter(row=>row[1]<=2);
+const worlds=[9,49].map(seed=>shared.concat(make(seed).filter(row=>row[1]>2)));
+const firstMoves=options(worlds[0],initial(worlds[0]));
+const score=(g,r)=>{const s=step(g,initial(g),r);return s.saved+solve(g,s).gain;};
+const outcomes=firstMoves.map(r=>{
+  const pair=worlds.map(g=>score(g,r));
+  return {r,pair,average:(pair[0]+pair[1])/2,floor:Math.min(...pair)};
+});
+function arrivals(g,t){
+  return g.filter(a=>a[1]===t).map(a=>names[a[0]]+' '+a[3]+' 人（等到第 '+(a[2]+1)+' 輪）').join('、')||'無新乘客';
+}
+const $=id=>document.getElementById(id);
+let g,s,world,record;
+function setWorld(w){world=w;g=worlds[w];s=initial(g);}
+function reset(){
+  setWorld(Math.random()<.5?0:1);record=[null,null];
+  $('notice').textContent='第一回合：選一條路線發車，或留車。';
+  render();
+}
+function play(r){
+  const focus=document.activeElement;s=step(g,s,r);
+  const e=s.log.at(-1), misses=e.lostBy.reduce((a,b)=>a+b,0);
+  $('notice').textContent='第 '+s.t+' 回合：'+(r===WAIT?'留車':names[r]+'載走 '+e.board+' 人')+'，'+(misses?misses+' 人等不及離站。':'沒有人離站。');
+  if(s.t===T)record[world]=s.saved;
+  render();
+  if(s.t===T)$('result').focus();
+  else if(focus?.closest('#routes'))$('turn').focus({preventScroll:true});
+}
+function render(){
+  const end=s.t===T;
+  $('turn').textContent=end?'本站收班':'第 '+(s.t+1)+'／'+T+' 回合';
+  $('scenario').textContent=s.t?'今晚：'+worldNames[world]:'今晚：尚未揭曉';
+  $('stats').textContent='上車 '+s.saved+' · 離站 '+s.lost;
+  let risk=0;
+  $('routes').innerHTML=names.slice(0,3).map((name,r)=>{
+    let waiting=0,urgent=0;const deadlines=new Map();
+    g.forEach((a,i)=>{if(a[0]===r&&on(g,i,s)&&s.q[i]){waiting+=s.q[i];if(a[2]===s.t)urgent+=s.q[i];else deadlines.set(a[2],(deadlines.get(a[2])||0)+s.q[i]);}});
+    const later=[...deadlines].sort((a,b)=>a[0]-b[0]).map(([t,n])=>'第 '+(t+1)+' 輪：'+n+' 人').join('、');
+    risk+=urgent;
+    const lock=!end&&s.last===r;
+    return '<button class="route" data-r="'+r+'" '+(end||lock||!waiting?'disabled':'')+'><b>'+name+'</b><small>'+waiting+' 人候車</small><small class="'+(urgent?'danger':'')+'">'+(urgent?'本輪到期 '+urgent+' 人':'本輪無人到期')+'</small>'+(later?'<small>到期｜'+later+'</small>':'')+'<small>'+(lock?'本輪不可發':waiting?'可載 '+Math.min(CAP,waiting)+' 人':'')+'</small></button>';
+  }).join('');
+  $('routes').hidden=end;$('wait').hidden=end;$('wait').disabled=end;
+  $('risk').textContent=end?'':risk?'本輪有 '+risk+' 人到期':'本輪無人到期';
+
+  $('forecast-title').textContent=s.t?'今晚後續到站':'已知後續到站（先顯示兩輪）';
+  const limit=s.t?T:3;
+  $('arrivals').innerHTML=Array.from({length:Math.max(0,limit-s.t-1)},(_,i)=>s.t+i+1)
+    .map(t=>'<dt>第'+(t+1)+'輪</dt><dd>'+arrivals(g,t)+'</dd>').join('')||'<dt>—</dt><dd>沒有後續班表</dd>';
+  $('forecast').hidden=end;$('review').hidden=!end;
+  if(!end)return;
+  const first=s.log[0].r,row=outcomes.find(x=>x.r===first);
+  $('result').textContent=worldNames[world]+'，你載走 '+s.saved+' 人';
+  $('comparison').textContent='你先選「'+names[first]+'」，在今晚最多能載 '+row.pair[world]+' 人。';
+  $('matrix').querySelector('tbody').innerHTML=outcomes.map(x=>'<tr'+(x.r===first?' class="chosen"':'')+'><th scope="row">'+names[x.r]+'</th>'+[...x.pair,x.average,x.floor].map(n=>'<td>'+n+'</td>').join('')+'</tr>').join('');
+  const avg=outcomes.reduce((a,b)=>a.average>=b.average?a:b);
+  const low=outcomes.reduce((a,b)=>a.floor>=b.floor?a:b);
+  $('lesson').textContent='想拚平均，先選 '+names[avg.r]+'；想保住較差的那晚，先選 '+names[low.r]+'。同一步遇到不同的天氣，分數也會不同。';
+  $('records').textContent='你的實戰｜'+record.map((x,i)=>worldNames[i]+'：'+(x===null?'還沒玩':x+' 人')).join('；');
+}
+$('possibilities').innerHTML=worlds.map((g,i)=>'<div><h3>'+worldNames[i]+'</h3><ol>'+Array.from({length:T},(_,t)=>'<li>'+arrivals(g,t)+'</li>').join('')+'</ol></div>').join('');
+$('reset').addEventListener('click',reset);
+$('wait').addEventListener('click',()=>play(WAIT));
+$('routes').addEventListener('click',e=>{const b=e.target.closest('button');if(b&&!b.disabled)play(+b.dataset.r);});
+$('alternate').addEventListener('click',()=>{
+  if(s.t!==T)return;
+  const first=s.log[0].r;setWorld(1-world);s=step(g,s,first);
+  $('notice').textContent='已保留第一回合「'+names[first]+'」，從第二回合接手。';
+  render();$('turn').focus();
+});
+reset();
+</script>
+</body>
+</html>

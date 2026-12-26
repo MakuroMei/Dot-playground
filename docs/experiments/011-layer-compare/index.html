@@ -1,0 +1,116 @@
+<!doctype html>
+<html lang="zh-Hant-TW">
+<meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'">
+<title>圖層沒搬家</title>
+<style>
+*{box-sizing:border-box}body{margin:0;background:#131821;color:#f0f4fc;font:1rem/1.6 system-ui,sans-serif}
+main{max-width:45rem;padding:1rem;margin:auto}h1{margin:0;font-size:1.8rem}h2{font-size:1.15rem}
+fieldset,section{background:#212b39;border:1px solid #5d7188;border-radius:.7rem;margin:1rem 0;padding:.8rem;min-width:0}
+label{display:block;font-weight:700}input{font:inherit;max-width:100%;margin:.4rem 0 .8rem}
+button{font:inherit;border:1px solid #9ab7cf;border-radius:.5rem;padding:.6rem .9rem;background:#d8edff;color:#10243b;margin:.3rem .2rem .3rem 0}
+button:focus-visible,input:focus-visible{outline:3px solid #ffdf88}li{overflow-wrap:anywhere}
+.tag{margin:.25rem 0;color:#a9d6fc;letter-spacing:.11em;font-size:.8rem}button{min-height:44px}#status:not(:empty){border-left:4px solid #8ed4bb;padding:.5rem .75rem;background:#233630;border-radius:.3rem}code{overflow-wrap:anywhere}
+</style>
+<main><p class="tag">POU 實驗室 / 011</p><h1>圖層沒搬家</h1>
+<p>插入一層，後面全都改號，卻不一定有改畫。比對兩份圖層 JSON，把改號、疊放順序改變、待核對分開。</p>
+<fieldset><legend>不修改原檔，只在本機比對</legend>
+<label for="left">舊版檔案</label><input type="file" id="left">
+<label for="right">新版檔案</label><input type="file" id="right">
+<div><button id="compare">比對</button><button id="demo">試試內建範例</button><button id="clear">清空</button></div>
+<p>支援含有 <code>layers</code> 陣列的 JSON（每層需有 <code>id</code>）。順序以陣列為準。每檔最多 512 KiB、500 層。不畫出圖案、不判斷是否可匯入。只比對解析後的圖層與畫布資料，不比對原始位元組或其他檔案欄位。</p>
+</fieldset>
+<p id="status" role="status" aria-live="polite"></p><div id="result"></div></main>
+<script>
+"use strict";
+const LayerCompare=(()=>{
+  const fail=()=>{throw Error("格式不符：需要 layers 陣列及每層唯一的 id。");};
+  function key(v,d=0) {
+    if(d>30) throw Error("資料巢狀過深。");
+    if(typeof v==="number"&&(!Number.isFinite(v)||(Number.isInteger(v)&&!Number.isSafeInteger(v))))
+      throw Error("含有無法精確讀取的整數或超大數值。");
+    if(Array.isArray(v)) return "["+v.map(x=>key(x,d+1)).join(",")+"]";
+    if(v&&typeof v==="object") return "{"+Object.keys(v).sort()
+      .map(k=>JSON.stringify(k)+":"+key(v[k],d+1)).join(",")+"}";
+    return JSON.stringify(v);
+  }
+  function index(doc) {
+    if(!doc||!Array.isArray(doc.layers)||doc.layers.length>500) fail();
+    const ids=new Set(), buckets=new Map();
+    doc.layers.forEach((l,i)=>{
+      if(!l||typeof l!=="object"||Array.isArray(l)) fail();
+      const {id,...body}=l;
+      if(!(typeof id==="string"&&id.length>0&&id.length<=80)&&!Number.isSafeInteger(id)) fail();
+      const label=String(id);
+      if(ids.has(label)) fail();
+      ids.add(label);
+      const k=key(body);
+      if(!buckets.has(k)) buckets.set(k,[]);
+      buckets.get(k).push({id:label,i});
+    });
+    return buckets;
+  }
+  function diff(a,b) {
+    const left=index(a),right=index(b),same=[],oldOnly=[],newOnly=[],duplicates=[];
+    for(const k of new Set([...left.keys(),...right.keys()])){
+      const x=left.get(k)||[],y=right.get(k)||[];
+      if(x.length===1&&y.length===1) same.push({from:x[0],to:y[0]});
+      else if(x.length&&y.length) duplicates.push({from:x,to:y});
+      else {oldOnly.push(...x);newOnly.push(...y);}
+    }
+    same.sort((x,y)=>x.from.i-y.from.i);
+    const renamed=same.filter(x=>x.from.id!==x.to.id);
+    const reordered=new Set();
+    let inversions=0;
+    for(let i=0;i<same.length;i++)for(let j=i+1;j<same.length;j++){
+      if(same[i].to.i>same[j].to.i){inversions++;reordered.add(same[i]);reordered.add(same[j]);}
+    }
+    const canvasKnown=a.canvas!=null&&b.canvas!=null;
+    return {same,renamed,inversions,reordered:same.filter(x=>reordered.has(x)),duplicates,
+      oldOnly:oldOnly.sort((x,y)=>x.i-y.i),newOnly:newOnly.sort((x,y)=>x.i-y.i),
+      canvas:canvasKnown?(key(a.canvas)===key(b.canvas)?"same":"different"):"unknown"};
+  }
+  return {diff};
+})();
+const el=id=>document.getElementById(id);
+const sample=[{canvas:{width:320,height:200},layers:[{id:"001",part:"天空"},{id:"002",part:"山"},{id:"003",part:"樹",x:90}]},
+ {canvas:{width:320,height:200},layers:[{id:"001",part:"天空"},{id:"002",part:"雲"},{id:"003",part:"山"},{id:"004",part:"樹",x:90}]}];
+const status=el("status"),result=el("result");
+let version=0;
+function show(a,b) {
+  const r=LayerCompare.diff(a,b);
+  const pair=x=>x.from.id+" → "+x.to.id;
+  status.textContent="確認內容相同 "+r.same.length+" 層（改號 "+r.renamed.length+" 層）。只計確定配對的圖層：相對順序反轉 "+r.inversions+" 對。";
+  if(r.canvas!=="same")status.textContent+=r.canvas==="different"?" 注意：畫布資料不同。":" 未確認畫布資料。";
+  function group(title, lines){
+    if(!lines.length)return;
+    const box=document.createElement("section"),heading=document.createElement("h2"),list=document.createElement("ul");
+    heading.textContent=title;box.append(heading,list);
+    for(const line of lines){
+      const li=document.createElement("li");li.textContent=line;list.append(li);
+    }
+    result.append(box);
+  }
+  group("內容相同，編號不同",r.renamed.map(pair));
+  group("相對疊放順序有變的圖層",r.reordered.map(pair));
+  group("重複內容，無法一對一確認",r.duplicates.map(x=>x.from.map(y=>y.id).join("、")+" → "+x.to.map(y=>y.id).join("、")));
+  group("待核對（可能是新增、刪除或編輯）",[
+    ...r.oldOnly.map(x=>"舊版未配對："+x.id),...r.newOnly.map(x=>"新版未配對："+x.id)]);
+}
+function reset(){version++;result.replaceChildren();status.textContent="";}
+async function read(file){
+  if(!file||file.size>524288)throw Error("請選取兩份不超過 512 KiB 的 JSON。");
+  try{return JSON.parse(await file.text());}catch{throw Error("無法讀取 JSON，請選未壓縮的圖層檔。");}
+}
+el("demo").addEventListener("click",()=>{reset();show(...sample);});
+el("compare").addEventListener("click",async()=>{
+  reset();const current=version;
+  status.textContent="讀取中…";
+  try{const pair=await Promise.all([read(el("left").files[0]),read(el("right").files[0])]);
+      if(current===version)show(...pair);}
+  catch(e){if(current===version) status.textContent=e.message;}
+});
+el("clear").addEventListener("click",()=>{reset();el("left").value=el("right").value="";});
+for(const id of ["left","right"])el(id).addEventListener("change",reset);
+</script>
+</html>

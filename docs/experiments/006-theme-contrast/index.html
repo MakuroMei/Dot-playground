@@ -1,0 +1,124 @@
+<!doctype html>
+<html lang="zh-Hant-TW">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; base-uri 'none'">
+<title>深淺驗色台</title>
+<style>
+:root{color-scheme:dark;--bg:#151822;--panel:#222738;--line:#59637d;--text:#fff6e2;--muted:#c2c9da;--accent:#ffcf75;font:16px/1.55 system-ui,sans-serif}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--text)}main{max-width:700px;margin:auto;padding:25px 14px 40px}
+h1{font-size:clamp(2rem,9vw,3rem);line-height:1.16;margin:.14em 0}.kicker{color:var(--accent);font-weight:770;letter-spacing:.12em;font-size:.78rem}
+p{margin:.5em 0}.muted,.scope{color:var(--muted)}.scope{font-size:.86rem;margin-top:15px}
+section,.card{background:var(--panel);border:1px solid var(--line);border-radius:14px;padding:12px;margin-top:12px}
+button,input{font:inherit;min-height:44px;border:1px solid #7886a3;border-radius:8px;padding:5px 8px;background:#191d2d;color:var(--text)}
+button:not(:disabled){cursor:pointer}button:disabled{opacity:.55}button:focus-visible,input:focus-visible,a:focus-visible{outline:3px solid var(--accent);outline-offset:2px}a{color:#ffda91}
+.inputs{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:6px}.inputs label{min-width:0}.inputs input{margin-top:3px;width:100%;font:.88rem ui-monospace,monospace}
+.actions{display:flex;gap:6px;flex-wrap:wrap;margin-top:8px}.row{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:6px;margin:9px 0}
+.sample{border:1px solid #7886a3;min-height:82px;display:grid;place-items:center;border-radius:8px;font-size:1rem}
+.stats{overflow-wrap:anywhere}.ratio{color:var(--accent)}#copyState{min-height:1.55em}
+[hidden]{display:none!important}
+</style>
+<main>
+<div class="kicker">POU LAB / 006　·　配色工具</div>
+<h1>深淺驗色台</h1>
+<p>「一個字色就能兼顧深色、淺色模式？」先猜，再用自己的色碼驗證。</p>
+<section id="quiz">
+<p>背景是 <code>#121212</code> 和 <code>#FAFAFA</code> 時，有沒有一個字色在兩邊都達到一般文字的 4.5:1？</p>
+<button id="yes">有</button><button id="no">沒有</button>
+</section>
+<p id="answer" class="card" role="status" hidden></p>
+<section id="inspect" hidden aria-label="色碼檢查">
+<div class="inputs">
+<label>字色<input id="fg" maxlength="24" value="#676767" spellcheck="false" autocapitalize="off" autocomplete="off"></label>
+<label>背景 A<input id="a" maxlength="24" value="#121212" spellcheck="false" autocapitalize="off" autocomplete="off"></label>
+<label>背景 B<input id="b" maxlength="24" value="#FAFAFA" spellcheck="false" autocapitalize="off" autocomplete="off"></label>
+</div><div class="actions">
+<button id="bw">純黑白</button><button id="near">近黑白</button>
+<button id="split" aria-pressed="false">預覽兩套字色</button></div>
+<p id="status" role="status" class="stats"></p>
+<div id="row" class="row" aria-hidden="true"><div id="pa" class="sample">範例文字</div><div id="pb" class="sample">範例文字</div></div>
+<p id="fix" class="fixes"></p>
+<div class="actions"><button id="gray" hidden></button></div>
+<div class="actions" id="copies" hidden><button id="copyA"></button><button id="copyB"></button></div>
+<p class="muted" id="copyState" role="status"></p><input id="manual" aria-label="手動複製色碼" readonly hidden>
+<p class="scope">以一般文字 <a href="https://www.w3.org/WAI/WCAG22/Understanding/contrast-minimum.html">WCAG 2.2 AA 的 4.5:1</a> 為門檻，判定不四捨五入。只檢查不透明的 6 碼 Hex 純色，不代表整頁無障礙。色碼不會儲存或上傳。</p>
+</section>
+</main>
+<script>
+"use strict";
+const $=id=>document.getElementById(id), goal=4.5;
+const linear=x=>{const c=x/255;return c<=.04045?c/12.92:((c+.055)/1.055)**2.4};
+function color(value){
+  const m=/^#?([0-9a-f]{6})$/i.exec(value.trim());
+  if(!m)return null;
+  const rgb=[0,2,4].map(i=>linear(parseInt(m[1].slice(i,i+2),16)));
+  return {hex:"#"+m[1].toUpperCase(),l:.2126*rgb[0]+.7152*rgb[1]+.0722*rgb[2]};
+}
+const contrast=(a,b)=>(Math.max(a,b)+.05)/(Math.min(a,b)+.05);
+function ceiling(a,b){
+  const lo=Math.min(a,b)+.05,hi=Math.max(a,b)+.05;
+  return Math.max(lo/.05,1.05/hi,Math.sqrt(hi/lo));
+}
+const label=r=>r.toFixed(3)+":1 "+(r>=goal?"達標":"未達標");
+function safest(bg){return contrast(0,bg.l)>=contrast(1,bg.l)?color("000000"):color("FFFFFF")}
+function sharedGray(a,b){
+  let best=null,score=0;
+  for(let i=0;i<256;i++){
+    const level=linear(i),q=Math.min(contrast(level,a.l),contrast(level,b.l));
+    if(q>=goal&&q>score){best='#'+i.toString(16).toUpperCase().padStart(2,'0').repeat(3);score=q;}
+  }
+  return best;
+}
+let split=false;
+function clearNotice(){$("answer").hidden=true;$("copyState").textContent="";$("manual").hidden=true;}
+async function copy(hex){
+  if(!hex)return;
+  try {
+    await navigator.clipboard.writeText(hex);
+    $("copyState").textContent="已複製 "+hex+"。";
+    $("manual").hidden=true;
+  } catch {
+    const box=$("manual");box.value=hex;box.hidden=false;box.focus();box.select();
+    $("copyState").textContent="已選取 "+hex+"，可手動複製。";
+  }
+}
+function draw(){
+  const fg=color($("fg").value),a=color($("a").value),b=color($("b").value);
+  $("copies").hidden=!(fg&&a&&b&&split);$("gray").hidden=true;
+  $("split").setAttribute("aria-pressed",String(split));
+  $("row").hidden=!(fg&&a&&b);
+  $("split").disabled=!(fg&&a&&b);
+  $("split").textContent=split?"回到同一字色":"預覽兩套字色";
+  if(!fg||!a||!b){
+    $("status").textContent="請輸入 6 碼 Hex，例如 #767676。";
+    $("fix").textContent="";
+    return;
+  }
+  const max=ceiling(a.l,b.l),fa=safest(a),fb=safest(b);
+  const ra=contrast(fg.l,a.l),rb=contrast(fg.l,b.l),gray=max>=goal?sharedGray(a,b):null;
+  $("status").textContent="原字色：A "+label(ra)+"；B "+label(rb)+"。 "+
+    (ra>=goal&&rb>=goal?"這個字色兩邊都達標。":max<goal?"兩邊不可能共用達標的字色。":gray?"有共用字色可以達標。":"沒找到達標的中性灰；不排除其他色相。")+
+    " 理論上限："+max.toFixed(3)+":1。";
+  if(gray&&gray!==fg.hex){$("gray").hidden=false;$("gray").textContent="套用共用灰 "+gray;$("gray").dataset.hex=gray;}
+  for(const [id,c] of [["copyA",fa],["copyB",fb]]){$(id).textContent="複製 "+c.hex;$(id).dataset.hex=c.hex;}
+  for(const [id,bg,ink] of [["pa",a,fa],["pb",b,fb]]){
+    $(id).style.backgroundColor=bg.hex; $(id).style.color=(split?ink:fg).hex;
+  }
+  $("fix").textContent=split?"預覽字色：A "+fa.hex+"（"+label(contrast(fa.l,a.l))+"）；B "+fb.hex+"（"+label(contrast(fb.l,b.l))+"）。":"";
+}
+function reveal(yes){
+  $("quiz").hidden=true;$("inspect").hidden=false;$("answer").hidden=false;
+  $("answer").textContent=(yes?"直覺很合理，但":"答對了：")+"這組背景的理論上限只有 4.237:1。試試換成純黑白，或維持兩個背景、各選一個字色。";
+  draw();$("status").tabIndex=-1;$("status").focus();
+}
+$("yes").onclick=()=>reveal(true);
+$("no").onclick=()=>reveal(false);
+for(const id of ["fg","a","b"])$(id).oninput=()=>{clearNotice();split=false;draw()};
+function preset(a,b){clearNotice();$("a").value=a;$("b").value=b;split=false;draw();}
+$("bw").onclick=()=>preset("#000000","#FFFFFF");
+$("near").onclick=()=>preset("#121212","#FAFAFA");
+$("split").onclick=()=>{clearNotice();split=!split;draw()};
+$("gray").onclick=()=>{clearNotice();$("fg").value=$("gray").dataset.hex;split=false;draw();$("status").focus()};
+for(const id of ["copyA","copyB"])$(id).onclick=()=>copy($(id).dataset.hex);
+</script>
+</html>

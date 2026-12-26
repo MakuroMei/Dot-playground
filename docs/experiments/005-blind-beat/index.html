@@ -1,0 +1,154 @@
+<!doctype html>
+<html lang="zh-Hant">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none';script-src 'unsafe-inline';style-src 'unsafe-inline'">
+<title>盲拍研究所｜Pou 實驗 005</title>
+<style>
+:root{color-scheme:dark;--bg:#171525;--card:#25223a;--line:#625682;--ink:#f7efff;--dim:#cec1df;--lime:#e6fe8d;--purple:#ebafff;font:16px/1.55 system-ui,sans-serif}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--ink)}main{max-width:620px;margin:auto;padding:22px 14px 32px}
+h1,h2,p{margin:0}h1{font-size:clamp(2rem,9vw,3.3rem);line-height:1.15;margin:.15em 0}.kicker{color:var(--lime);font-weight:760;letter-spacing:.12em;font-size:.8rem}.sub,small{color:var(--dim)}
+section,details{margin-top:12px;padding:12px;border:1px solid var(--line);border-radius:14px;background:var(--card)}
+.row{display:flex;align-items:center;gap:8px;flex-wrap:wrap}.spread{justify-content:space-between}
+button,select{background:#312a49;color:var(--ink);border:1px solid #8473a7;border-radius:9px;min-height:44px;padding:6px 11px;font:inherit}button:not(:disabled),select,summary{cursor:pointer}button:disabled{opacity:.55}button:focus-visible,select:focus-visible,summary:focus-visible{outline:3px solid var(--lime);outline-offset:2px}
+#start{color:#191527;background:var(--lime);font-weight:800}#tap{width:100%;min-height:84px;font-size:1.45rem;margin-top:9px;touch-action:manipulation;font-weight:800}#tap:not(:disabled){background:#544078}
+#lamp{display:grid;place-items:center;margin:9px auto 0;width:60px;height:60px;border:2px solid #9481b0;border-radius:50%;color:var(--dim);font-weight:800;font-variant-numeric:tabular-nums}
+#lamp.on{background:var(--lime);color:#211932;border-color:var(--lime)}#phase{min-height:3em;text-align:center;color:var(--dim);margin-top:8px}
+.metrics{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:6px;margin-top:8px}.metric{background:#302843;padding:5px;border-radius:7px;font-size:.82rem}.metric b{display:block;color:var(--lime);font-variant-numeric:tabular-nums;font-size:1rem}
+svg{display:block;width:100%;height:auto;overflow:visible}#plot line.zero{stroke:#b9aad8;stroke-dasharray:5 4}#plot line.fit{stroke:var(--purple);stroke-width:1.5}#plot circle{fill:var(--lime)}#plot text{font-size:10px;fill:var(--dim)}
+#feedback,#example-info{margin-top:8px}summary{font-weight:750;min-height:34px}li{margin:.2em 0}button:disabled{cursor:default}
+</style>
+</head>
+<body><main>
+<header><div class="kicker">POU LAB / 005　·　節奏實驗</div><h1>盲拍研究所</h1><p class="sub">五次亮燈之後，不再提示。接著點八下，看看你是在不知不覺加速，還是單純每拍不穩。</p></header>
+<section aria-label="節奏測試">
+<div class="row spread"><label for="speed">速度 <select id="speed"><option value="72">72 BPM</option><option value="96" selected>96 BPM</option><option value="120">120 BPM</option></select></label><button id="start">開始</button></div>
+<div id="lamp" aria-hidden="true">○</div>
+<p id="phase" role="status" aria-live="polite">先看亮燈，不必跟著按。燈熄後，從下一拍開始。</p>
+<button id="tap" disabled>拍一下</button>
+</section>
+<section id="results" aria-labelledby="heading" hidden>
+<h2 id="heading">你的八拍</h2><p id="feedback"></p>
+<div class="metrics">
+<div class="metric">實際速度<b id="tempo"></b></div>
+<div class="metric">拍點抖動<b id="jitter"></b></div>
+<div class="metric">最後一拍<b id="drift"></b></div>
+</div>
+<svg id="plot" viewBox="0 0 300 125" role="img" aria-label="八次點擊相對於目標節拍的時間差"></svg>
+<small>上方是落後，下方是搶拍；虛線是準拍，紫線是整體趨勢。</small>
+<p id="offsets" class="sub"></p>
+</section>
+<details id="examples">
+<summary>同樣「沒踩準」，可能差在哪？</summary>
+<div class="row"><button data-ex="offset">穩定搶拍</button><button data-ex="speed">越打越快</button><button data-ex="jitter">忽快忽慢</button></div>
+<p id="example-info" class="sub">示範不會覆蓋你的測驗。挑一種看看。</p>
+</details>
+<details><summary>怎麼算？</summary>
+<p>依序把八次點擊配給八個目標拍。實際速度由八個時間點擬合；抖動是每拍偏離這條趨勢線的均方根。漏按或多按會讓結果失真，請重來。此測驗不校正螢幕和觸控延遲，不是精密量測。</p>
+</details>
+</main>
+<script>
+'use strict';
+const GUIDE=5, COUNT=8, MAX_CUE_DELAY=35;
+function measure(times,anchor,period){
+  if(times.length!==COUNT||!Number.isFinite(anchor)||!Number.isFinite(period)||period<=0||times.some((x,i)=>!Number.isFinite(x)||(i&&x<=times[i-1])))throw Error('Invalid taps');
+  const n=times.length,m=(n-1)/2, errors=times.map((t,i)=>t-anchor-(i+1)*period);
+  const mean=errors.reduce((a,b)=>a+b,0)/n;
+  const drift=errors.reduce((a,b,i)=>a+(i-m)*(b-mean),0)/errors.reduce((a,_,i)=>a+(i-m)**2,0);
+  const fit=errors.map((_,i)=>mean+drift*(i-m));
+  const jitter=Math.sqrt(errors.reduce((a,x,i)=>a+(x-fit[i])**2,0)/n);
+  return {errors,fit,bpm:60000/(period+drift),jitter,end:errors.at(-1),drift};
+}
+const examples={offset:Array(8).fill(-80),speed:Array.from({length:8},(_,i)=>-25*(i+1)),jitter:[70,-70,-70,70,70,-70,-70,70]};
+const $=id=>document.getElementById(id);
+let run=null, frame=0;
+const make=(tag,attrs,txt)=>{
+  const e=document.createElementNS('http://www.w3.org/2000/svg',tag);
+  for(const [k,v] of Object.entries(attrs))e.setAttribute(k,String(v));
+  if(txt!=null)e.textContent=txt;return e;
+};
+function chart(m){
+  const svg=$('plot');svg.replaceChildren();
+  const bound=Math.max(100,...m.errors.map(Math.abs),...m.fit.map(Math.abs));
+  const x=i=>24+i*36, y=t=>53-t/bound*36;
+  svg.append(make('line',{x1:18,y1:y(0),x2:285,y2:y(0),class:'zero'}),
+    make('line',{x1:x(0),y1:y(m.fit[0]),x2:x(7),y2:y(m.fit[7]),class:'fit'}));
+  m.errors.forEach((v,i)=>svg.append(make('circle',{cx:x(i),cy:y(v),r:4}),
+    make('text',{x:x(i),y:108,'text-anchor':'middle'},i+1)));
+  svg.append(make('text',{x:280,y:49,'text-anchor':'end'},'0'));
+}
+const label=v=>Math.round(v)===0?'準拍':(v>0?'晚 ':'早 ')+Math.abs(Math.round(v))+' ms';
+function show(m,title,target){
+  $('heading').textContent=title;$('results').hidden=false;
+  $('tempo').textContent=Math.round(m.bpm*10)/10+' BPM';
+  $('jitter').textContent=Math.round(m.jitter)+' ms';
+  $('drift').textContent=label(m.end);
+  const diff=m.bpm-target;
+  $('feedback').textContent=Math.abs(diff)<1?'整體速度接近 '+target+' BPM。':
+    '比目標 '+target+' BPM '+(diff>0?'快 ':'慢 ')+Math.abs(Math.round(diff*10)/10)+' BPM。';
+  $('offsets').textContent=m.errors.map((v,i)=>(i+1)+': '+label(v)).join(' ｜ ');
+  chart(m);
+}
+function reset(msg){
+  cancelAnimationFrame(frame);run=null;
+  $('tap').disabled=true;$('speed').disabled=false;
+  $('start').textContent='開始';$('lamp').classList.remove('on');$('lamp').textContent='○';
+  $('phase').textContent=msg;
+}
+function tick(now){
+  if(!run)return;
+  const r=run;
+  if(r.shown<GUIDE&&now>=r.next){
+    // Stay on the original beat grid: a late frame must not shift later cues.
+    if(now-r.next>MAX_CUE_DELAY){reset('畫面延遲，這次不計。請重新開始。');return;}
+    r.shown++;r.next+=r.period;r.off=now+95;
+    $('lamp').classList.add('on');$('lamp').textContent=r.shown;
+    if(r.shown===GUIDE)r.anchor=now;
+  }else if(now>=r.off){
+    $('lamp').classList.remove('on');
+    if(r.anchor!=null&&$('tap').disabled){
+      $('lamp').textContent='○';$('tap').disabled=false;
+      $('phase').textContent='從下一拍開始。已拍 0／8。';
+      if(document.activeElement===$('start'))$('tap').focus({preventScroll:true});
+    }
+  }
+  if(r.anchor!=null&&now>r.anchor+12*r.period){reset('時間到了。請重新開始，從第一拍重新試。');return;}
+  frame=requestAnimationFrame(tick);
+}
+function start(){
+  if(run){reset('已停止。可以重新開始。');return;}
+  const target=+$('speed').value,period=60000/target;
+  run={target,period,shown:0,next:performance.now()+450,off:Infinity,anchor:null,taps:[]};
+  $('results').hidden=true;$('speed').disabled=true;
+  $('start').textContent='停止';$('phase').textContent='只看五次亮燈，先不必按。';frame=requestAnimationFrame(tick);
+}
+function tap(){
+  if(!run||$('tap').disabled)return;
+  const now=performance.now(),r=run;
+  if(r.taps.length&&now-r.taps.at(-1)<60)return;
+  r.taps.push(now);
+  if(r.taps.length===COUNT){
+    const data=measure(r.taps,r.anchor,r.period);
+    reset('完成八拍。可以連打兩次，看看是哪項指標變了。');
+    show(data,'你的八拍',r.target);
+  }else $('phase').textContent='已拍 '+r.taps.length+'／8。';
+}
+$('start').addEventListener('click',start);$('tap').addEventListener('click',tap);
+document.addEventListener('keydown',e=>{
+  if(e.code==='Space'&&!e.repeat&&run&&!e.target.closest('button,select,summary,input')){
+    if(!$('tap').disabled){e.preventDefault();tap();}
+  }
+});
+document.addEventListener('visibilitychange',()=>{if(document.hidden&&run)reset('頁面離開前景，這次不計。請重新開始。');});
+const exampleText={
+ offset:'每一拍都早 80 ms：快慢沒變，間隔也很穩，只是整段往前了。',
+ speed:'每拍比上一拍再早 25 ms：間隔非常穩，但速度太快。',
+ jitter:'時早時晚 70 ms：整體速度沒變，拍與拍之間卻不穩。'
+};
+$('examples').addEventListener('click',e=>{
+  const b=e.target.closest('button[data-ex]');if(!b)return;
+  const k=b.dataset.ex,target=96,period=625;
+  const m=measure(examples[k].map((v,i)=>v+(i+1)*period),0,period);
+  $('example-info').textContent=exampleText[k]+' 實際 '+(Math.round(m.bpm*10)/10)+' BPM；抖動 '+Math.round(m.jitter)+' ms。';
+});
+</script></body></html>

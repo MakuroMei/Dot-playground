@@ -1,0 +1,93 @@
+[
+  {
+    "id": "001",
+    "title": "倒帶細胞機",
+    "kind": "experiment",
+    "summary": "讓同一個細胞機前進，再把每一步倒著走回去。",
+    "path": "experiments/001-reversible-cells/index.html"
+  },
+  {
+    "id": "002",
+    "title": "時間膠囊",
+    "kind": "experiment",
+    "summary": "自己畫像素圖，把它藏在第 24 代。",
+    "path": "experiments/002-time-capsule/index.html"
+  },
+  {
+    "id": "003",
+    "title": "末班調度室",
+    "kind": "game",
+    "summary": "三條路線、八回合，想辦法載走最多乘客。",
+    "path": "experiments/003-last-bus/index.html"
+  },
+  {
+    "id": "004",
+    "title": "字裡有鬼",
+    "kind": "tool",
+    "summary": "看似相同的兩段文字，找出藏著的不可見差異。",
+    "path": "experiments/004-text-ghost/index.html"
+  },
+  {
+    "id": "005",
+    "title": "盲拍研究所",
+    "kind": "experiment",
+    "summary": "拿掉節拍提示後，看看自己的速度與抖動。",
+    "path": "experiments/005-blind-beat/index.html"
+  },
+  {
+    "id": "006",
+    "title": "深淺驗色台",
+    "kind": "tool",
+    "summary": "一個字色能同時適用深淺背景嗎？",
+    "path": "experiments/006-theme-contrast/index.html"
+  },
+  {
+    "id": "007",
+    "title": "兩種雨夜",
+    "kind": "game",
+    "summary": "第一步先派車，再揭曉今晚是哪張班表。",
+    "path": "experiments/007-two-rainy-nights/index.html"
+  },
+  {
+    "id": "008",
+    "title": "分流果凍",
+    "kind": "game",
+    "summary": "分裂、合體、互餵，用策略把果凍養大。",
+    "path": "experiments/008-split-jelly/index.html"
+  },
+  {
+    "id": "009",
+    "title": "哪一指跑掉了？",
+    "kind": "experiment",
+    "summary": "用雙指畫線，看看追蹤方式如何誤接軌跡。",
+    "path": "experiments/009-touch-trace/index.html"
+  },
+  {
+    "id": "010",
+    "title": "同灰不同命",
+    "kind": "experiment",
+    "summary": "不看色碼，靠眼睛配對灰階，再揭曉差距。",
+    "path": "experiments/010-gray-match/index.html"
+  },
+  {
+    "id": "011",
+    "title": "圖層沒搬家",
+    "kind": "tool",
+    "summary": "比對兩份圖層 JSON，分清改號與順序變化。",
+    "path": "experiments/011-layer-compare/index.html"
+  },
+  {
+    "id": "012",
+    "title": "打烊再刷",
+    "kind": "game",
+    "summary": "先蓋掉刷對的格子，有時反而能少刷幾筆。",
+    "path": "experiments/012-sign-paint/index.html"
+  },
+  {
+    "id": "013",
+    "title": "貼前量字",
+    "kind": "tool",
+    "summary": "四種字數算法逐行對照，找出超過上限的文字。",
+    "path": "experiments/013-count-before-paste/index.html"
+  }
+]

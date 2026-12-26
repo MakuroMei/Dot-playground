@@ -1,0 +1,94 @@
+<!doctype html>
+<html lang="zh-Hant">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>時間膠囊｜Pou 實驗室</title>
+<style>
+*{box-sizing:border-box} body{margin:0;background:#13151a;color:#f0f4fb;font:16px/1.5 system-ui,sans-serif}
+main{max-width:30rem;margin:auto;padding:1.2rem}h1{margin-bottom:.3rem}p{margin:.3rem 0 1rem;color:#bcc6d9}
+.grid{display:grid;grid-template-columns:repeat(8,1fr);gap:3px;max-width:23rem;margin:1rem auto;padding:.5rem;background:#242b3b;border-radius:.5rem}
+.cell{aspect-ratio:1;background:#171d28;border-radius:3px}.cell.on{background:#95fcd8}.stamp{font:700 12px monospace;letter-spacing:.14em;color:#95fcd8}.editor{width:100%;max-width:25rem;margin-inline:auto}.editor button.cell{min-height:0;padding:0;border:1px solid #657a90}.editor .cell.on{border-color:#95fcd8}.editor-actions{margin-top:.5rem}.editor-actions button{padding-inline:.4rem}summary{cursor:pointer;min-height:36px}
+.controls{display:grid;grid-template-columns:repeat(2,1fr);gap:.5rem}button,select{min-height:44px;font:inherit;color:inherit;background:#28364a;border:1px solid #66819e;border-radius:.5rem}
+input[type=range]{display:block;width:100%;height:44px;accent-color:#95fcd8}button:focus-visible,input:focus-visible,select:focus-visible{outline:3px solid #95fcd8}
+details{margin-top:1.2rem;color:#bcc6d9}output{font-weight:700}button:disabled{opacity:.46}
+</style>
+<main>
+<div class="stamp">POU LAB / 002</div><h1>時間膠囊</h1>
+<p>眼前像是雜訊。往前走 24 代，看看裡面藏了什麼。也可以把自己的圖案藏進去。</p>
+<div id="grid" class="grid" role="img" aria-label="目前的像素圖"></div>
+<label for="time">時間軸｜<output id="generation" for="time">第 0 代</output></label>
+<input id="time" type="range" min="0" max="24" value="0">
+<div class="controls"><button id="back">← 退一代</button><button id="next">進一代 →</button><button id="reset">回到起點</button><button id="reveal">跳到第 24 代</button></div>
+<details><summary>畫一張自己的圖</summary>
+<p id="editor-tip">點亮像素，再按「封進第 24 代」。會回到第 0 代，之後沿時間軸把圖案找回來。</p>
+<div id="editor" class="grid editor" role="group" aria-label="8 欄 7 列像素畫板" aria-describedby="editor-tip"></div>
+<div class="controls editor-actions"><button id="clear" type="button">清空畫板</button><button id="seal" type="button">封進第 24 代</button><button id="preset" type="button">還原小鬼預設</button></div>
+</details>
+<details><summary>這是怎麼做的？</summary><p>把像素排進兩列細胞，從結果往回推 24 代，就得到種子。畫面一直用同樣的排法顯示，沒有在第 24 代換圖。拖回去也不用存任何一代的快照。</p></details>
+</main>
+<script>
+'use strict';
+const ruleStep = (row, rule) => row.map((b,i) => rule >>> ((row[(i+row.length-1)%row.length]<<2)|(b<<1)|row[(i+1)%row.length]) & 1);
+const xor = (a,b) => a.map((v,i) => v ^ b[i]);
+const advance = ([prev,now],rule) => [now,xor(prev,ruleStep(now,rule))];
+const rewind = ([prev,now],rule) => [xor(now,ruleStep(prev,rule)),prev];
+
+const STEPS=24, RULE=30;
+const seed=['0100100110001000011001000000111','0101000010000001010001110110011'];
+const preset=()=>seed.map(bits=>Uint8Array.from(bits));
+const flatten=pair=>[...pair[0],...pair[1]].slice(0,56);
+function encode(bits,steps=STEPS,rule=RULE){
+  const padded=new Uint8Array(62);
+  padded.set(bits);
+  let state=[padded.slice(0,31),padded.slice(31)];
+  for(let i=0;i<steps;i++) state=rewind(state,rule);
+  return state;
+}
+let pair=preset(), generation=0, isPreset=true;
+let draft=preset(); for(let i=0;i<STEPS;i++) draft=advance(draft,RULE);
+draft=flatten(draft);
+const byId=id=>document.getElementById(id);
+const cells=Array.from({length:56},()=>{
+  const cell=document.createElement('span'); cell.className='cell';
+  byId('grid').appendChild(cell); return cell;
+});
+const editors=Array.from({length:56},(_,i)=>{
+  const button=document.createElement('button');
+  button.type='button'; button.className='cell';
+  button.setAttribute('aria-label','第 '+(Math.floor(i/8)+1)+' 列，第 '+(i%8+1)+' 欄');
+  button.onclick=()=>{draft[i]^=1; paintEditor();};
+  byId('editor').appendChild(button); return button;
+});
+function paintEditor(){
+  editors.forEach((button,i)=>{
+    button.classList.toggle('on',Boolean(draft[i]));
+    button.setAttribute('aria-pressed',String(Boolean(draft[i])));
+  });
+}
+function move(n){
+  n=Math.max(0,Math.min(STEPS,n));
+  while(generation>n){pair=rewind(pair,RULE);generation--;}
+  while(generation<n){pair=advance(pair,RULE);generation++;}
+  const pixels=flatten(pair);
+  cells.forEach((cell,i)=>cell.classList.toggle('on',Boolean(pixels[i])));
+  const label='第 '+generation+' 代';
+  byId('time').value=String(generation); byId('time').setAttribute('aria-valuetext',label);
+  byId('generation').textContent=label;
+  byId('grid').setAttribute('aria-label',generation===STEPS ? (isPreset?'第 24 代：浮出一隻像素小鬼':'第 24 代：自訂像素圖') : label+'的像素圖');
+  byId('back').disabled=generation===0; byId('next').disabled=generation===STEPS;
+}
+byId('time').oninput=e=>move(Number(e.target.value));
+byId('back').onclick=()=>move(generation-1);
+byId('next').onclick=()=>move(generation+1);
+byId('reset').onclick=()=>move(0);
+byId('reveal').onclick=()=>move(STEPS);
+byId('clear').onclick=()=>{draft.fill(0);paintEditor();};
+byId('seal').onclick=()=>{pair=encode(draft);generation=0;isPreset=false;move(0);};
+byId('preset').onclick=()=>{
+  pair=preset();generation=0;isPreset=true;
+  let target=pair;for(let i=0;i<STEPS;i++)target=advance(target,RULE);
+  draft=flatten(target);paintEditor();move(0);
+};
+paintEditor();move(0);
+</script>
+</html>

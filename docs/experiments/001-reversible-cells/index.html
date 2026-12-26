@@ -1,0 +1,66 @@
+<!doctype html>
+<html lang="zh-Hant"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>倒帶細胞機｜Pou 實驗室</title>
+<style>
+:root{color-scheme:dark;--bg:#111311;--panel:#181d19;--line:#354437;--mint:#abf5b8;--cream:#eff5e9;--muted:#b4c4b5}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--cream);font:16px/1.55 system-ui,sans-serif}main{max-width:720px;margin:auto;padding:clamp(14px,4vw,36px)}header{margin:0 0 20px}.tag{font:700 12px monospace;color:var(--mint);letter-spacing:.16em}h1{font-size:clamp(32px,8vw,55px);line-height:1.1;margin:9px 0}p{margin:.5em 0;color:var(--muted)}.panel{padding:clamp(12px,3vw,22px);background:var(--panel);border:1px solid var(--line);border-radius:16px}header p{max-width:42ch}canvas{width:100%;height:auto;display:block;background:#0e1410;border-radius:8px}.legend,.controls,.setup{display:flex;align-items:center;gap:8px;flex-wrap:wrap}.legend{justify-content:space-between;margin:6px 0 12px;font-size:13px;color:var(--muted)}output{color:var(--mint);font:700 15px monospace}.controls{display:grid;grid-template-columns:repeat(3,1fr)}button,select{font:inherit;color:inherit;background:#222e25;border:1px solid #506555;border-radius:8px;padding:8px;min-height:44px;cursor:pointer}button:focus-visible,select:focus-visible,summary:focus-visible{outline:2px solid var(--mint);outline-offset:3px}.primary{background:var(--mint);color:#152619;font-weight:750}.setup{margin-top:10px}.setup label{font-size:14px}.setup select{margin-left:4px}details{margin:16px 0 0}summary{cursor:pointer;color:var(--mint)}code{color:var(--mint)}@media(max-width:360px){.controls button{padding-inline:3px;font-size:14px}}
+</style>
+<main>
+<header><div class="tag">POU LAB / 001</div><h1>倒帶細胞機</h1><p>讓一排細胞長成圖案，再倒著走回去。不存快照也能還原。</p></header>
+<section class="panel" aria-label="細胞機控制台">
+<canvas id="cells" width="620" height="304" role="img" aria-label="細胞圖，每一列是一代，中間亮框是目前這一代"></canvas>
+<div class="legend"><span>上方是過去，下方是未來</span><output id="generation" aria-label="目前世代"></output></div>
+<div class="controls"><button id="back" type="button">← 倒一步</button><button id="play" type="button" class="primary" aria-pressed="false">播放</button><button id="next" type="button">正一步 →</button></div>
+<div class="setup"><label>規則<select id="rule"><option value="30">30</option><option value="90">90</option><option value="110">110</option><option value="150">150</option></select></label><button id="single" type="button">一點開始</button><button id="random" type="button">灑點雜訊</button></div>
+</section>
+<details><summary>為什麼能倒轉？</summary><p>下一代 = 前一代 XOR 規則（現在這代）。XOR 同一份結果兩次就會抵消，所以只要眼前兩代，就能求得任意一個方向的下一步。每列的左右邊緣相接。換規則會以目前兩列為新起點，將代數歸零。</p></details>
+</main>
+<script>
+'use strict';
+const byId = id => document.getElementById(id);
+const WIDTH = 31, HALF = 9, CELL = 20, ROW = 16;
+const ruleStep = (row, rule) => row.map((b,i) => rule >>> ((row[(i+row.length-1)%row.length]<<2)|(b<<1)|row[(i+1)%row.length]) & 1);
+const xor = (a,b) => a.map((v,i) => v ^ b[i]);
+const advance = ([prev,now],rule) => [now,xor(prev,ruleStep(now,rule))];
+const rewind = ([prev,now],rule) => [xor(now,ruleStep(prev,rule)),prev];
+const blank = () => new Uint8Array(WIDTH);
+let pair = [blank(),blank()], epoch = 0, timer = null;
+const canvas = byId('cells'), ctx = canvas.getContext('2d');
+const rule = () => Number(byId('rule').value);
+function render() {
+  ctx.fillStyle = '#0e1410'; ctx.fillRect(0,0,canvas.width,canvas.height);
+  const r = rule(); let cursor = pair;
+  for (let y=0;y<HALF;y++) cursor=rewind(cursor,r);
+  for (let y=0;y<=2*HALF;y++){
+    ctx.fillStyle = y===HALF?'#abf5b8':y<HALF?'#597e6c':'#417e52';
+    cursor[1].forEach((v,x)=>{ if(v) ctx.fillRect(x*CELL+1,y*ROW+1,CELL-2,ROW-2); });
+    cursor=advance(cursor,r);
+  }
+  ctx.strokeStyle='#d0e6d2';ctx.strokeRect(.5,HALF*ROW+.5,canvas.width-1,ROW-1);
+  byId('generation').textContent='第 '+epoch+' 代';
+}
+function step(dir) {
+  pair = (dir<0?rewind:advance)(pair,rule()); epoch+=dir; render();
+}
+function stop(){
+  if(timer!==null) clearInterval(timer);
+  timer=null; byId('play').textContent='播放'; byId('play').setAttribute('aria-pressed','false');
+}
+function seed(noise=false){
+  stop(); const row=blank();
+  if(noise) for(let i=0;i<WIDTH;i++) row[i]=Math.random()<.35?1:0;
+  if(!row.some(Boolean)) row[WIDTH>>1]=1;
+  pair=[blank(),row];epoch=0;render();
+}
+byId('back').onclick=()=>{stop();step(-1);};
+byId('next').onclick=()=>{stop();step(1);};
+byId('play').onclick=()=>{
+  if(timer!==null){stop();return;}
+  timer=setInterval(()=>step(1),220);byId('play').textContent='暫停';byId('play').setAttribute('aria-pressed','true');
+};
+byId('single').onclick=()=>seed();
+byId('random').onclick=()=>seed(true);
+byId('rule').onchange=()=>{stop();epoch=0;render();};
+seed();
+</script>
+</html>

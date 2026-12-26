@@ -1,0 +1,177 @@
+<!doctype html>
+<html lang="zh-Hant">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>末班調度室 | Pou 實驗 003</title>
+<style>
+:root{color-scheme:dark;--bg:#101820;--panel:#1b2731;--line:#394955;--ink:#f7f0df;--muted:#b7c4cb;--gold:#ffd475;font:16px/1.5 system-ui,sans-serif}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--ink)}main{max-width:680px;margin:auto;padding:18px 14px 40px}
+h1,h2,p{margin:0}h1{font-size:clamp(1.85rem,8vw,3rem);line-height:1.12}h2{font-size:1.2rem}p+p{margin-top:.45rem}
+header{padding:16px 0}header p{margin-top:8px}.eyebrow{color:var(--gold);font-size:.76rem;font-weight:750;letter-spacing:.18em}
+.muted,small{color:var(--muted)}small{font-size:.82rem}
+section,details{border:1px solid var(--line);border-radius:14px;background:var(--panel);padding:12px;margin-top:10px}
+select,button{min-height:44px;border:1px solid #566c7a;background:#243542;color:var(--ink);border-radius:10px;padding:8px 10px;font:inherit}button:not(:disabled),select,summary{cursor:pointer}button:disabled{opacity:.64}select:focus-visible,button:focus-visible,summary:focus-visible{outline:3px solid var(--gold);outline-offset:2px}
+#setup,.board-head,.foot,.review-actions{display:flex;align-items:center;flex-wrap:wrap;gap:8px;justify-content:space-between}
+#stats{font-variant-numeric:tabular-nums}.accent,strong{color:var(--gold)}#routes{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:6px;margin:12px 0 7px}
+.route{display:flex;flex-direction:column;align-items:flex-start;min-height:98px;text-align:left;padding:6px;border-top:4px solid var(--route);width:100%}
+.route b{font-size:1.02rem}.route small{display:block}.route[data-r="0"]{--route:#75dfba}.route[data-r="1"]{--route:#95beff}.route[data-r="2"]{--route:#f5a5c9}
+#wait{white-space:nowrap}#notice{font-size:.88rem;min-height:1.32rem}.danger{color:#ffadac}
+summary{min-height:32px;font-weight:650}summary::marker{color:var(--gold)}
+dl{margin:0;display:grid;grid-template-columns:2.85rem 1fr;gap:3px 8px;font-size:.88rem}dt{color:var(--gold);white-space:nowrap}dd{margin:0;color:var(--muted)}
+#review h2,#review p,#review .review-actions{margin-bottom:8px}#review button{border-color:#bca268}
+#solution p{font-size:.9rem;margin:.4em 0}footer{margin-top:18px;color:var(--muted);font-size:.8rem}
+</style>
+</head>
+<body>
+<main>
+<header><div class="eyebrow">POU LAB / 003　·　深夜益智</div><h1>末班調度室</h1><p>收班前只剩八回合。你要先載滿一車，還是先接那個等不了的人？</p></header>
+<div id="setup"><label for="mission">班表 <select id="mission"></select></label><button id="reset">重開本局</button></div>
+<section id="board" aria-label="調度台">
+<div class="board-head"><h2 id="turn" tabindex="-1"></h2><div id="stats"></div></div>
+<div id="routes"></div>
+<div class="foot"><button id="wait">留車一回合</button><span id="risk" class="danger"></span></div>
+<p id="notice" class="muted" role="status" aria-atomic="true"></p>
+</section>
+<section id="review" hidden><h2 id="result" tabindex="-1"></h2><p id="compare"></p><p id="fork"></p><div class="review-actions"><button id="rewind">從這回合重試</button><button id="reveal" aria-expanded="false" aria-controls="solution">看最佳班表</button></div><div id="solution" hidden></div></section>
+<details id="forecast" open><summary>後續到站班表</summary><dl id="arrivals"></dl></details>
+<details><summary>調度規則</summary>
+<p>每回合只能發一班，最多載 3 人。車子下一回合不能跑同一路線；發別線或留車一回合後就能再跑。每站先載最早等不及的人。</p>
+<p>「本輪到期」的人這回合仍可上車，發完車後才離開。班表已知，不靠手速。目標是讓最多人上車，收班後可回到第一個錯過機會的回合重試。</p>
+</details>
+<footer>可離線遊玩 · 不計時、不需要帳號</footer>
+</main>
+<script>
+'use strict';
+const T=8, CAP=3, WAIT=3;
+const names=['港邊','山線','夜市','留車'];
+function make(seed){
+  let x=seed; const n=k=>((x=(Math.imul(x,1664525)+1013904223)>>>0)>>>16)%k;
+  const groups=[];
+  for(let t=0;t<T;t++){
+    const routes= t<3 ? 2 : 1+n(2), r=n(3);
+    for(let j=0;j<routes;j++)groups.push([(r+j)%3,t,Math.min(T-1,t+n(4)),1+n(3)]);
+  }
+  return groups;
+}
+const initial=groups=>({t:0,last:WAIT,q:groups.map(g=>g[3]),saved:0,lost:0,log:[]});
+const on=(g,i,s)=>g[i][1]<=s.t&&s.t<=g[i][2];
+function options(g,s){
+  return s.t>=T?[]:[0,1,2].filter(r=>r!==s.last&&g.some((a,i)=>a[0]===r&&s.q[i]&&on(g,i,s))).concat(WAIT);
+}
+function step(g,s,r){
+  if(!options(g,s).includes(r))throw Error('Illegal dispatch');
+  const q=s.q.slice(), by=[0,0,0], lostBy=[0,0,0];
+  let seats=CAP;
+  const picked=g.map((_,i)=>i).filter(i=>g[i][0]===r&&on(g,i,s)).sort((a,b)=>g[a][2]-g[b][2]||a-b);
+  for(const i of picked){const count=Math.min(seats,q[i]);q[i]-=count;seats-=count;by[r]+=count;}
+  for(let i=0;i<q.length;i++)if(g[i][2]===s.t){lostBy[g[i][0]]+=q[i];q[i]=0;}
+  return {t:s.t+1,last:r,q,saved:s.saved+CAP-seats,lost:s.lost+lostBy.reduce((a,b)=>a+b,0),
+    log:[...s.log,{r,board:CAP-seats,lostBy}]};
+}
+function solve(g,start=initial(g)){
+  const cache=new Map();
+  function walk(s){
+    if(s.t===T)return {gain:0,path:[]};
+    const key=[s.t,s.last,s.q.join('')].join('/');
+    if(cache.has(key))return cache.get(key);
+    let best={gain:-1,path:[]};
+    for(const r of options(g,s)){
+      const ns=step(g,s,r),rest=walk(ns),gain=ns.saved-s.saved+rest.gain;
+      if(gain>best.gain)best={gain,path:[r,...rest.path]};
+    }
+    cache.set(key,best);return best;
+  }
+  return walk(start);
+}
+function greedy(g,mode){
+  let s=initial(g);
+  while(s.t<T){
+    let best=-1,r=WAIT;
+    for(const a of options(g,s).filter(a=>a!==WAIT)){
+      const b=step(g,s,a), board=b.saved-s.saved;
+      const urgency=g.reduce((v,h,i)=>v+(h[0]===a&&h[2]===s.t?s.q[i]:0),0);
+      const value=mode==='rush'?Math.min(CAP,urgency)*10+board:board*10+Math.min(CAP,urgency);
+      if(value>best){best=value;r=a;}
+    }
+    s=step(g,s,r);
+  }
+  return s;
+}
+function replay(g,path){return path.reduce((s,r)=>step(g,s,r),initial(g));}
+
+const missions=[[367,'雨夜月台'],[376,'空班的用處'],[31,'週五加班潮'],[384,'尖峰逆風']];
+const $=id=>document.getElementById(id);
+let g,s,states,base,firstMiss;
+function reset(){
+  g=make(missions[+$('mission').value][0]); s=initial(g); states=[s];
+  base={best:solve(g),fill:greedy(g,'fill').saved,rush:greedy(g,'rush').saved}; firstMiss=null;
+  $('notice').textContent='選一條路線發車，或留車讓下一輪多一個選擇。';
+  render();
+}
+function play(r){
+  const focus=document.activeElement;
+  s=step(g,s,r); states.push(s);
+  const e=s.log.at(-1), misses=e.lostBy.reduce((a,b)=>a+b,0);
+  $('notice').textContent='第 '+s.t+' 回合：'+(r===WAIT?'留車':names[r]+'載走 '+e.board+' 人')+'，'+(misses?misses+' 人等不及離站。':'沒有人離站。');
+  render();
+  if(s.t===T)$('result').focus();
+  else if(focus.closest('#routes')) {
+    const sibling=$('routes').querySelector('button[data-r="'+r+'"]:not(:disabled)');
+    (sibling||$('turn')).focus({preventScroll:true});
+  }
+}
+function render(){
+  const end=s.t===T, total=g.reduce((n,a)=>n+a[3],0);
+  $('turn').textContent=end?'本站收班':'第 '+(s.t+1)+'／'+T+' 回合';
+  $('stats').textContent='上車 '+s.saved+'／'+total+' · 離站 '+s.lost;
+  let risk=0;
+  $('routes').innerHTML=names.slice(0,3).map((name,r)=>{
+    let waiting=0,urgent=0;const deadlines=new Map();
+    g.forEach((a,i)=>{if(a[0]===r&&on(g,i,s)&&s.q[i]){waiting+=s.q[i];if(a[2]===s.t)urgent+=s.q[i];else deadlines.set(a[2],(deadlines.get(a[2])||0)+s.q[i]);}});
+    const later=[...deadlines].sort((a,b)=>a[0]-b[0]).map(([t,n])=>'第 '+(t+1)+' 輪：'+n+' 人').join('、');
+    risk+=urgent;
+    const lock=!end&&s.last===r;
+    return '<button class="route" data-r="'+r+'" '+(end||lock||!waiting?'disabled':'')+'><b>'+name+'</b><small>'+waiting+' 人候車</small><small class="'+(urgent?'danger':'')+'">'+(urgent?'本輪到期 '+urgent+' 人':'本輪無人到期')+'</small>'+(later?'<small>到期｜'+later+'</small>':'')+'<small>'+(lock?'本輪不可發':waiting?'可載 '+Math.min(CAP,waiting)+' 人':'')+'</small></button>';
+  }).join('');
+  $('wait').disabled=end;
+  $('risk').textContent=end?'':risk?'本輪有 '+risk+' 人到期':'本輪無人到期';
+  $('arrivals').innerHTML=end?'<dt>—</dt><dd>已收班</dd>':Array.from({length:T-s.t-1},(_,i)=>s.t+i+1).map(t=>
+    '<dt>第'+(t+1)+'輪</dt><dd>'+ (g.filter(a=>a[1]===t).map(a=>names[a[0]]+' '+a[3]+' 人（等到第 '+(a[2]+1)+' 輪）').join('、')||'無新乘客')+'</dd>'
+  ).join('')||'<dt>—</dt><dd>沒有後續班表</dd>';
+  $('review').hidden=!end; $('forecast').hidden=end;
+  $('reveal').setAttribute('aria-expanded','false'); $('reveal').textContent='看最佳班表'; $('solution').hidden=true;
+  if(!end)return;
+  $('result').textContent=s.saved===base.best.gain?'達到理論最高分！':'你載走了 '+s.saved+' 人';
+  $('compare').textContent='最佳 '+base.best.gain+' 人；先載最多 '+base.fill+' 人，先救最急 '+base.rush+' 人。';
+  firstMiss=null;
+  for(let t=0;t<T;t++){
+    const here=solve(g,states[t]), next=solve(g,states[t+1]);
+    const gap=here.gain-next.gain-s.log[t].board;
+    if(gap>0){firstMiss={t,better:here.path[0],gap};break;}
+  }
+  $('rewind').hidden=!firstMiss;
+  $('fork').textContent=firstMiss?
+    '第 '+(firstMiss.t+1)+' 回合選了「'+names[s.log[firstMiss.t].r]+'」。如果改選「'+names[firstMiss.better]+'」並重新安排之後的班次，該回合起的最高分會多 '+firstMiss.gap+' 人。'
+    :'這場沒有放掉任何得分機會。可以換一張班表試試。';
+}
+$('mission').innerHTML=missions.map((m,i)=>'<option value="'+i+'">'+m[1]+'</option>').join('');
+$('mission').addEventListener('change',reset);
+$('reset').addEventListener('click',reset);
+$('wait').addEventListener('click',()=>play(WAIT));
+$('routes').addEventListener('click',e=>{const b=e.target.closest('button');if(b&&!b.disabled)play(+b.dataset.r);});
+$('rewind').addEventListener('click',()=>{
+  if(!firstMiss)return;
+  s=states[firstMiss.t];states=states.slice(0,s.t+1);firstMiss=null;
+  $('notice').textContent='已回到第 '+(s.t+1)+' 回合，先前的調度保留。';
+  render();$('turn').focus();
+});
+$('reveal').addEventListener('click',()=>{
+  const show=$('solution').hidden;
+  $('solution').hidden=!show; $('reveal').setAttribute('aria-expanded',String(show)); $('reveal').textContent=show?'藏起最佳班表':'看最佳班表';
+  if(show)$('solution').innerHTML=base.best.path.map((r,i)=>'<p>第 '+(i+1)+' 回合　'+names[r]+'</p>').join('');
+});
+reset();
+</script>
+</body>
+</html>
