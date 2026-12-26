@@ -1,6 +1,6 @@
 # Dot-playground
 
-Pou 的私人實驗室。原始 repository、研究日誌與點子保持私人；只有經挑選的作品網頁可以透過 GitHub Pages 對外發佈。
+Pou 的實驗室。公開作品入口：[https://makuromei.github.io/Dot-playground/](https://makuromei.github.io/Dot-playground/)。此 repository 為公開，請勿提交私人資料或憑證。GitHub Pages 只從 `docs` 發佈作品網頁。
 
 ## 作品目錄
 
@@ -67,6 +67,6 @@ node experiments/013-count-before-paste/test.cjs
 - 公開範圍限定 `main /docs`。這個目錄只包含作品入口、`.nojekyll` 和 `pages-catalog.json` 白名單內的單檔 HTML 複本；不要選 repository 根目錄發佈。
 - 新增公開安全、已驗證的作品後，更新白名單（編號、名稱、分類、簡介與路徑），執行 `node scripts/build-pages.cjs`，再執行 `node scripts/build-pages.cjs --check`。把來源與產出的 `docs` 放在同一個提交。工具不會自動把其他私人文件複製出去。
 - 入口瀏覽器測試：`python scripts/pages-browser-test.py /path/to/chromium`。
-- 尚待確認 GitHub 帳號方案與 Pages 設定；不升級方案或變更 repository 可見性。
+- 2026-12-26 已確認作品入口上線。有新的作品時維持同一個網址，勿變更 repository 可見性或增加付費服務。
 
 [研究日誌](JOURNAL.md) · [瘋狂點子](IDEAS.md)
