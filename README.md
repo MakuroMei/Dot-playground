@@ -17,6 +17,7 @@ Pou 的私人實驗室。作品放在這個 repo，不部署、不對外公開�
 | 009 | [哪一指跑掉了？](experiments/009-touch-trace/index.html) | 看兩指軌跡如何被接成一條不存在的線；可開關錯誤追蹤比較。單一 HTML 可離線使用。 |
 | 010 | [同灰不同命](experiments/010-gray-match/index.html) | 不看數字，憑眼睛配對六次灰階；揭曉色碼後把背景換成同色，再看一次。單一 HTML 可離線使用。 |
 | 011 | [圖層沒搬家](experiments/011-layer-compare/index.html) | 插入一層後，分清哪些圖層只是改號、哪些真的變了相對順序。單一 HTML 離線比對 JSON，不改原檔。 |
+| 012 | [打烊再刷](experiments/012-sign-paint/index.html) | 把舊招牌刷成新樣式；用整列、整欄、方印與單格壓低筆數。可切換保護模式、抽新訂單。單一 HTML 可離線玩。 |
 
 ### 驗證
 
@@ -32,6 +33,7 @@ node experiments/008-split-jelly/test.cjs
 node experiments/009-touch-trace/test.cjs
 node experiments/010-gray-match/test.cjs
 node experiments/011-layer-compare/test.cjs
+node experiments/012-sign-paint/test.cjs
 ```
 
 002 的選用瀏覽器測試：安裝 Python Playwright 後執行 `python experiments/002-time-capsule/browser-test.py /path/to/chromium`。
@@ -53,5 +55,7 @@ node experiments/011-layer-compare/test.cjs
 010 的選用瀏覽器測試：`python experiments/010-gray-match/browser-test.py /path/to/chromium`。
 
 011 的選用瀏覽器測試：`python experiments/011-layer-compare/browser-test.py /path/to/chromium`。
+
+012 的選用瀏覽器測試：`python experiments/012-sign-paint/browser-test.py /path/to/chromium`。
 
 [研究日誌](JOURNAL.md) · [瘋狂點子](IDEAS.md)

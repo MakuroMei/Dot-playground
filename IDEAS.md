@@ -15,3 +15,4 @@
 - [x] **大小門與分裂**：完成 [008 分流果凍](experiments/008-split-jelly/index.html)，一站拿多少不如下一站還能做什麼重要。
 - [x] **雙指追蹤**：完成 [009 哪一指跑掉了？](experiments/009-touch-trace/index.html)，讓位置換位造成的假跳線可以直接看見。
 - [x] **插一層不等於重畫一百層**：完成 [011 圖層沒搬家](experiments/011-layer-compare/index.html)，分開編號、順序和待覆核項目。
+- [x] **越修越亂的招牌**：完成 [012 打烊再刷](experiments/012-sign-paint/index.html)，讓先蓋掉已對位置成為可選擇的策略；附保護模式與隨機訂單。

@@ -1,0 +1,116 @@
+<!doctype html>
+<html lang="zh-Hant-TW"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>打烊再刷｜夜市修牌</title>
+<style>
+*{box-sizing:border-box}body{margin:0;background:#111923;color:#fff0ce;font:16px/1.5 system-ui,sans-serif}main{max-width:38rem;margin:auto;padding:14px}h1{margin:.15em 0;color:#ffd477}p{margin:.45em 0}h2{font-size:1rem;margin:.3em 0}.signs{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px;margin:16px 0}.board{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:3px;border:2px solid #82735c;border-radius:9px;padding:4px;background:#26313e}.tile{min-width:0;min-height:35px;aspect-ratio:1;border:0;border-radius:4px;display:grid;place-items:center;font-size:1.1rem;color:#fbdd96;background:#182635;padding:0}.tile.on{background:#6ff0d0;color:#12302c}.tile.mark{outline:2px dashed #ffb052;outline-offset:-3px}.tile.hit{outline:2px solid #ff5858;outline-offset:-3px}button,select{font:inherit;color:inherit;background:#28364b;border:1px solid #7f92a6;border-radius:8px;min-height:44px;padding:5px 9px}button:focus-visible,select:focus-visible,input:focus-visible{outline:3px solid white;outline-offset:2px}button:not(:disabled){cursor:pointer}button:disabled{opacity:.48}button.primary{background:#ffd477;color:#20170a;border-color:#ffd477;font-weight:bold}.controls,.act{display:flex;flex-wrap:wrap;gap:8px;margin:8px 0}.meta{font-size:.9rem;color:#d9cbaa}.stat{min-height:3.3em;margin-top:8px}input[type=checkbox]{width:1.2em;height:1.2em;vertical-align:middle}label{display:inline-flex;align-items:center;gap:5px;min-height:44px}summary{cursor:pointer}details{margin-top:12px}.tab{display:flex;gap:8px;align-items:center;flex-wrap:wrap}
+
+@media(max-width:420px){.signs{grid-template-columns:minmax(0,1.35fr) minmax(0,1fr);gap:8px}.tile{min-height:25px}#actual .tile{min-height:39px}#target .tile{font-size:.9rem}}.tile[aria-pressed=true]{box-shadow:0 0 0 2px white inset}.stat{background:#243042;border-radius:8px;padding:9px}.tab select{max-width:100%}
+</style>
+<main><p class="meta">POU 012 · 夜市修牌行 · 最後一單</p><h1>打烊再刷</h1>
+<p>把舊招牌刷成隔壁的樣子。整條刷過去只算一筆，有時先蓋掉刷對的格子，再補回來反而省工。</p>
+<div class="tab"><label>訂單 <select id="stage" aria-label="訂單"></select></label><button id="random">抽新訂單</button>
+<label><input type="checkbox" id="care"> 保護已對格（切換會重來）</label></div>
+<div class="signs"><section><h2>手上的牌</h2><div class="board" id="actual"></div></section><section><h2>訂單樣式</h2><div class="board" id="target"></div></section></div>
+<div class="controls"><label>刷法 <select id="brush" aria-label="刷法"></select></label><label>顏色 <select id="ink" aria-label="顏色"><option value="1">◆ 青漆</option><option value="0">· 深底</option></select></label></div>
+<p class="meta">點左邊的格子看預覽，再按「刷下去」。方印以所選格為左上角。虛線是刷的範圍；紅色實線是會蓋掉的正確格。</p>
+<div class="stat" role="status" id="status"></div>
+<div class="act"><button class="primary" id="apply" disabled>刷下去</button><button id="undo" disabled>撤銷</button><button id="reset">重來</button></div>
+<details id="reveal"><summary>看最少筆數</summary><p id="answer"></p></details>
+</main>
+<script>
+'use strict';
+const B=Array.from({length:16},(_,i)=>1<<i), N=65536;
+const mask=a=>a.reduce((m,i)=>m|B[i],0);
+const read=s=>mask([...s].flatMap((v,i)=>v==='1'?[i]:[]));
+const levels=[
+ ['招牌換班','1000000110111011','1100111110000011',4,5],
+ ['格子窗','1111101101001110','0100110100111110',5,7],
+ ['打烊再刷','0100110111110000','0111110000011110',6,8],
+].map(([name,x,y,best,careful])=>({name,start:read(x),goal:read(y),best,careful}));
+const variants=['單格','整列（橫）','整欄（直）','方印（2×2）'];
+function tool(kind,i){
+const r=i>>2,c=i&3, row=r*4;
+return kind===0?B[i]:kind===1?(15<<row):kind===2?(4369<<c):r<3&&c<3?(51<<i):0;
+}
+const set=(s,m,ink)=>ink?s|m:s&~m;
+const spoiled=(old,y,g)=>~(old^g)&(y^g);
+const count=m=>{let n=0;for(;m;m&=m-1)n++;return n;};
+const unique=[...new Set(variants.flatMap((_,k)=>B.map((_,i)=>tool(k,i))).filter(Boolean))];
+const moves=unique.flatMap(m=>[0,1].map(ink=>({m,ink})));
+
+// Every stroke has unit cost; breadth-first search finds the true minimum.
+function shortest(start,goal,protect){
+ const depth=new Int8Array(N);depth.fill(-1);
+ const queue=new Uint16Array(N);let tail=1;queue[0]=start;depth[start]=0;
+ for(let head=0;head<tail;head++){
+  const s=queue[head];if(s===goal)return depth[s];
+  for(const {m,ink} of moves){
+   const y=set(s,m,ink);
+   if(depth[y]!==-1||(protect&&spoiled(s,y,goal)))continue;
+   depth[y]=depth[s]+1;queue[tail++]=y;
+  }
+ }
+ throw Error('unreachable');
+}
+function newOrder(random=Math.random){
+ let chosen=null;
+ // A bounded search favors interesting tradeoffs, without requiring one.
+ for(let attempt=0;attempt<3;attempt++){
+  const start=Math.floor(random()*N);let goal=Math.floor(random()*N);
+  if(goal===start)goal^=0x55aa;
+  const best=shortest(start,goal,false),careful=shortest(start,goal,true);
+  const candidate={name:'隨機訂單',start,goal,best,careful};
+  const rank=x=>(x.careful-x.best)*20+x.best;
+  if(!chosen||rank(candidate)>rank(chosen))chosen=candidate;
+ }
+ return chosen;
+}
+
+const $=id=>document.getElementById(id);
+function option(p,label,i){const e=document.createElement('option');e.value=i;e.textContent=label;p.appendChild(e);}
+levels.forEach((l,i)=>option($('stage'),l.name,i));variants.forEach((v,i)=>option($('brush'),v,i));
+let level,state,sel=-1,history=[];
+const actual=[],target=[];
+for(let i=0;i<16;i++){
+ const a=document.createElement('button'), t=document.createElement('span');
+ a.type='button';a.addEventListener('click',()=>{sel=i;render();});
+ $('actual').appendChild(a);$('target').appendChild(t);actual.push(a);target.push(t);
+}
+function reset(){level=levels[+$('stage').value];state=level.start;history=[];sel=-1;$('reveal').open=false;render();}
+function pending(){
+ const m=sel<0?0:tool(+$('brush').value,sel),y=set(state,m,+$('ink').value);
+ return {m,y,dam:spoiled(state,y,level.goal)};
+}
+function render(){
+ const {m,y,dam}=pending(),done=state===level.goal,care=$('care').checked;
+ for(let i=0;i<16;i++){const b=B[i],live=!!(state&b),want=!!(level.goal&b);const a=actual[i],t=target[i];
+  a.textContent=live?'◆':'·';t.textContent=want?'◆':'·';
+  a.className='tile'+(live?' on':'')+(dam&b?' hit':m&b?' mark':'');
+  t.className='tile'+(want?' on':'');
+  const pos='第 '+((i>>2)+1)+' 橫列、第 '+((i&3)+1)+' 直欄';
+  a.setAttribute('aria-label',pos+'，'+(live?'青漆':'深底')+(m&b?'，預覽範圍':''));
+  a.setAttribute('aria-pressed',sel===i?'true':'false');
+  t.setAttribute('aria-label',pos+'，'+(want?'青漆':'深底'));
+ }
+ $('apply').disabled=done||!m||y===state||(care&&!!dam);
+ $('undo').disabled=!history.length;
+ const msg=done?'交件！'+(history.length===(care?level.careful:level.best)?'剛好是此模式的最少筆數。':'還可以重來，試試更少筆。'):sel<0?'先點一格，選擇下筆位置。':!m?'這裡放不下方印。':y===state?'選到的範圍已經是這個顏色。':dam?(care?'保護模式擋下這一筆，因為它會蓋掉 ':'這一筆會先蓋掉 ')+count(dam)+' 格已刷對的位置。':'這一筆不會蓋掉刷對的格子。';
+ $('status').textContent='已刷 '+history.length+' 筆 · 對上 '+(16-count(state^level.goal))+'／16 格。'+msg+(!done&&m&&y!==state?' 刷下去會變成 '+(16-count(y^level.goal))+'／16 格。':'');
+ $('answer').textContent='一般模式最少 '+level.best+' 筆；保護已對格最少 '+level.careful+' 筆。';
+}
+$('apply').addEventListener('click',()=>{
+ if($('apply').disabled)return;
+ history.push(state);state=pending().y;sel=-1;render();
+});
+$('undo').addEventListener('click',()=>{if(!history.length)return;state=history.pop();sel=-1;render();});
+for(const id of ['brush','ink'])$(id).addEventListener('change',render);
+for(const id of ['stage','care'])$(id).addEventListener('change',reset);
+$('reset').addEventListener('click',reset);
+$('random').addEventListener('click',()=>{
+ const fresh=newOrder();
+ if(levels.length===3){levels.push(fresh);option($('stage'),fresh.name,3);}
+ else levels[3]=fresh;
+ $('stage').value='3';reset();
+});
+$('stage').value='0';$('brush').value='0';$('ink').value='1';reset();
+</script></html>
