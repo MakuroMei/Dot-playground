@@ -1,0 +1,71 @@
+<!doctype html>
+<html lang="zh-Hant-TW">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>貼前量字</title>
+<style>
+*{box-sizing:border-box}body{margin:0;background:#14191e;color:#f4f5f6;font:1rem/1.5 system-ui,sans-serif}main{max-width:42rem;margin:auto;padding:1rem}h1{margin:.2em 0}p{margin:.7em 0}textarea,input,button,select{font:inherit;color:inherit;background:#25313b;border:1px solid #a6bbc9;border-radius:.5rem;padding:.55rem}textarea{display:block;width:100%;margin:.35rem 0;min-height:9rem;resize:vertical;direction:ltr}input{width:6rem}input[type=checkbox]{width:1.25rem;min-height:0;height:1.25rem;vertical-align:middle}.filter{padding:.55rem 0}.heading{letter-spacing:.12em;font-size:.8rem;color:#93c4e6}li.over{border-left:4px solid #ffb089;padding-left:.55rem}button,input,select{min-height:44px}button{margin:.3rem .35rem .3rem 0}ol{list-style:none;padding:0}li{border-top:1px solid #77838b;padding:.6rem 0;overflow-wrap:anywhere}.hint{color:#c9d8e4}label{display:block}bdi{font-weight:bold}[aria-invalid=true]{outline:2px solid #ffb089}
+</style>
+<main>
+<div class="heading">POU 實驗室 · 文字工具</div><h1>貼前量字</h1>
+<p>逐行比較四種字數算法。整體看起來沒超過，不表示每種欄位都貼得下。</p>
+<label for="lim">每行上限</label><input id="lim" type="number" min="1" max="9999" step="1" value="60">
+<button id="sample" type="button">載入範例</button><button id="clear" type="button">清空文字</button>
+<div class="filter"><label for="rule">哪種算法決定是否超過？</label><select id="rule">
+<option value="all">任一算法超過</option><option value="0">UTF-16 單元</option><option value="1">Unicode 碼點</option><option value="2">UTF-8 位元組</option><option value="3">字素叢集</option></select>
+<label><input id="only" type="checkbox"> 只顯示超過的行</label></div>
+<label for="src">貼上待核對的文字</label><textarea id="src" autocomplete="off" autocapitalize="off" spellcheck="false"></textarea>
+<p class="hint">這是通用計數器，不知道目標軟體採用哪種規則。「字素叢集」把合成的表情符號或附加重音視為一組。標記如 &lt;b&gt; 會照字面計算；輸入框會把 CRLF 換行正規化成 LF。以下每行都不含換行。資料不儲存、不上傳。</p>
+<p id="summary" role="status"></p>
+<ol id="rows" aria-label="逐行計數"></ol>
+</main>
+<script>
+'use strict';
+const byId=id=>document.getElementById(id);
+const editor=byId('src'), limit=byId('lim'), rows=byId('rows'), summary=byId('summary');
+const rule=byId('rule'), only=byId('only');
+const encoder=new TextEncoder();
+const segmenter=typeof Intl.Segmenter==='function'?new Intl.Segmenter('zh-Hant',{granularity:'grapheme'}):null;
+function measure(text) {
+  return [text.length,Array.from(text).length,encoder.encode(text).length,
+          segmenter?Array.from(segmenter.segment(text)).length:null];
+}
+const units=['UTF-16 單元','Unicode 碼點','UTF-8 位元組','字素叢集'];
+function render(){
+  rows.replaceChildren();
+  const cap=Number(limit.value);
+  const valid=/^[0-9]{1,4}$/.test(limit.value)&&Number.isInteger(cap)&&cap>0;
+  limit.setAttribute('aria-invalid',String(!valid));
+  if(!valid){summary.textContent='請輸入 1 到 9999 的整數。';return;}
+  if(!editor.value){summary.textContent='貼上文字，或先玩玩內建範例。';return;}
+  if(editor.value.length>16000){summary.textContent='輸入超過 16,000 個 UTF-16 單元；請分批貼上。文字未變更。';return;}
+  const lines=editor.value.split('\n');
+  if(lines.length>200){summary.textContent='輸入超過 200 行；請分批貼上。文字未變更。';return;}
+  const selected=rule.value==='all'?null:Number(rule.value);
+  if(selected===3&&!segmenter){summary.textContent='此環境不支援字素叢集計數，請選另一種算法。';return;}
+  const fragment=document.createDocumentFragment();
+  let count=0;
+  lines.forEach((line,index)=>{
+    const m=measure(line);
+    const over=selected===null?m.some(n=>n!==null&&n>cap):m[selected]!==null&&m[selected]>cap;
+    if(over) count++;
+    if(only.checked&&!over)return;
+    const item=document.createElement('li');item.className=over?'over':'';
+    item.textContent='第 '+(index+1)+' 行：'+m.map((n,i)=>units[i]+' '+(n===null?'無法計算':n+(n>cap?'（超 '+(n-cap)+'）':n===cap?'（剛好）':''))).join(' · ')+
+      (line.length===0?' · 空行':'')+(/\p{White_Space}$/u.test(line)?' · 行尾有空白':'');
+    fragment.appendChild(item);
+  });
+  rows.appendChild(fragment);
+  summary.textContent=lines.length+' 行；'+count+' 行'+(selected===null?'至少一種算法':units[selected])+'超過 '+cap+'。'+(only.checked&&!count?' 沒有超過的行。':'')+(segmenter?'':'此環境不支援字素叢集計數。');
+}
+editor.addEventListener('input',render);limit.addEventListener('input',render);
+rule.addEventListener('change',render);only.addEventListener('change',render);
+byId('sample').addEventListener('click',()=>{
+  limit.value='60';rule.value='all';only.checked=false;
+  editor.value=['A'.repeat(59)+'🙂','A'.repeat(59)+'e\u0301','A'.repeat(59)+'中','A'.repeat(60)+' '].join('\n');
+  render();
+});
+byId('clear').addEventListener('click',()=>{editor.value='';render();});
+render();
+</script>
+</html>
