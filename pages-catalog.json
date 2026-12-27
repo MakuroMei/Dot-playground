@@ -80,7 +80,7 @@
     "id": "012",
     "title": "打烊再刷",
     "kind": "game",
-    "summary": "先蓋掉刷對的格子，有時反而能少刷幾筆。",
+    "summary": "四張固定訂單與隨機挑戰；新關卡可在交件後比較兩種起手。",
     "path": "experiments/012-sign-paint/index.html"
   },
   {

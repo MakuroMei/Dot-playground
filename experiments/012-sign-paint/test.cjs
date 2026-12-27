@@ -11,7 +11,7 @@ function run(html){
  const elems=new Map();
  const document={getElementById(id){if(!elems.has(id))elems.set(id,new Element());return elems.get(id)},createElement:()=>new Element()};
  const script=html.match(/<script>([\s\S]*?)<\/script>/)[1];
- const app=new Function('document',script+'\nreturn {levels,tool,set,spoiled,moves,newOrder,shortest,view:()=>({state,sel,h:history.length})}')(document);
+ const app=new Function('document',script+'\nreturn {levels,tool,set,spoiled,moves,newOrder,shortest,replayStates,paths,view:()=>({state,sel,h:history.length})}')(document);
  // Independent model: arrays of cell indexes and strings, not the page's bit-mask transitions.
  const X=[], Y=[];
  for(let r=0;r<4;r++)for(let c=0;c<4;c++){
@@ -72,10 +72,33 @@ function run(html){
  const h=app.view().h;$('apply').events.click();check(app.view().h===h,'handler still refuses disabled');
  $('stage').value='2';$('stage').fire('change');
  check(app.view().state===app.levels[2].start&&$('answer').textContent.includes('8 筆'),'stage change');
- $('random').fire();check($('stage').value==='3'&&app.levels.length===4&&app.view().h===0,'draw random order');
- const fresh=app.levels[3];$('care').checked=false;$('care').fire('change');
- check(app.view().state===fresh.start&&app.levels[3]===fresh,'same random board on mode change');
- $('random').fire();check(app.levels.length===4&&app.levels[3]!==fresh,'replace generated board');
+ $('care').checked=false;$('care').fire('change');
+ $('stage').value='3';$('stage').fire('change');
+ const challenge=app.levels[3];
+ check(!$('challenge').hidden&&$('comparison').hidden,'challenge has no spoiler');
+ check($('status').textContent.includes('6／16 格'),'start match');
+ for(let k=0;k<app.paths.length;k++){
+  const states=app.replayStates[k];
+  check(states[0]===challenge.start&&states.at(-1)===challenge.goal,'witness reaches goal');
+  check(states.every((x,i)=>i===0||x!==states[i-1]),'no wasted strokes');
+  check(states.length===k+6,'5 vs 6 strokes');
+  for(const [kind,i,ink] of app.paths[k]){pick(kind,ink,i);$('apply').fire();}
+  check(app.view().state===challenge.goal&&app.view().h===k+5&&!$('comparison').hidden,'challenge solved');
+  if(k===0){
+   $('comparison').open=true;
+   $('replay-next').fire();check($('route-a-note').textContent.includes('8／16')&&$('route-b-note').textContent.includes('9／16'),'first steps');
+   for(let j=0;j<5;j++)$('replay-next').fire();
+   check(!$('replay-result').hidden&&$('replay-next').disabled,'comparison conclusion');
+   check(app.view().h===5&&app.view().state===challenge.goal,'replay does not alter player');
+   $('replay-back').fire();check($('replay-result').hidden,'back hides result');
+   $('undo').fire();check($('comparison').hidden&&!$('comparison').open&&$('replay-step').textContent==='0／6 筆','undo closes replay');
+  }
+  $('reset').fire();
+ }
+ $('random').fire();check($('stage').value==='4'&&app.levels.length===5&&app.view().h===0,'draw random order');
+ const fresh=app.levels[4];$('care').checked=false;$('care').fire('change');
+ check(app.view().state===fresh.start&&app.levels[4]===fresh,'same random board on mode change');
+ $('random').fire();check(app.levels.length===5&&app.levels[4]!==fresh&&app.levels[3]===challenge,'replace generated board');
  return checks;
 }
 if(typeof require==='function'){

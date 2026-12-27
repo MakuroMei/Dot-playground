@@ -5,17 +5,26 @@
 *{box-sizing:border-box}body{margin:0;background:#111923;color:#fff0ce;font:16px/1.5 system-ui,sans-serif}main{max-width:38rem;margin:auto;padding:14px}h1{margin:.15em 0;color:#ffd477}p{margin:.45em 0}h2{font-size:1rem;margin:.3em 0}.signs{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px;margin:16px 0}.board{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:3px;border:2px solid #82735c;border-radius:9px;padding:4px;background:#26313e}.tile{min-width:0;min-height:35px;aspect-ratio:1;border:0;border-radius:4px;display:grid;place-items:center;font-size:1.1rem;color:#fbdd96;background:#182635;padding:0}.tile.on{background:#6ff0d0;color:#12302c}.tile.mark{outline:2px dashed #ffb052;outline-offset:-3px}.tile.hit{outline:2px solid #ff5858;outline-offset:-3px}button,select{font:inherit;color:inherit;background:#28364b;border:1px solid #7f92a6;border-radius:8px;min-height:44px;padding:5px 9px}button:focus-visible,select:focus-visible,input:focus-visible{outline:3px solid white;outline-offset:2px}button:not(:disabled){cursor:pointer}button:disabled{opacity:.48}button.primary{background:#ffd477;color:#20170a;border-color:#ffd477;font-weight:bold}.controls,.act{display:flex;flex-wrap:wrap;gap:8px;margin:8px 0}.meta{font-size:.9rem;color:#d9cbaa}.stat{min-height:3.3em;margin-top:8px}input[type=checkbox]{width:1.2em;height:1.2em;vertical-align:middle}label{display:inline-flex;align-items:center;gap:5px;min-height:44px}summary{cursor:pointer}details{margin-top:12px}.tab{display:flex;gap:8px;align-items:center;flex-wrap:wrap}
 
 @media(max-width:420px){.signs{grid-template-columns:minmax(0,1.35fr) minmax(0,1fr);gap:8px}.tile{min-height:25px}#actual .tile{min-height:39px}#target .tile{font-size:.9rem}}.tile[aria-pressed=true]{box-shadow:0 0 0 2px white inset}.stat{background:#243042;border-radius:8px;padding:9px}.tab select{max-width:100%}
+.comparison{margin-top:14px;border:1px solid #7f92a6;border-radius:10px;padding:10px;background:#1c2938}.comparison h2{margin:0 0 8px}.comparison .signs{margin:9px 0;grid-template-columns:repeat(2,minmax(0,1fr))}.comparison .tile{min-height:24px;font-size:.9rem}.comparison .board{gap:2px}.comparison .replay-note{font-size:.85rem;min-height:4.5em}.comparison [hidden]{display:none}.comparison .act{align-items:center}
 </style>
 <main><p class="meta">POU 012 · 夜市修牌行 · 最後一單</p><h1>打烊再刷</h1>
 <p>把舊招牌刷成隔壁的樣子。整條刷過去只算一筆，有時先蓋掉刷對的格子，再補回來反而省工。</p>
 <div class="tab"><label>訂單 <select id="stage" aria-label="訂單"></select></label><button id="random">抽新訂單</button>
 <label><input type="checkbox" id="care"> 保護已對格（切換會重來）</label></div>
+<p class="meta" id="challenge" hidden>挑戰：不用多刷一筆，看你能不能找到最省工的起手。交件後可比較兩條完整路線。</p>
 <div class="signs"><section><h2>手上的牌</h2><div class="board" id="actual"></div></section><section><h2>訂單樣式</h2><div class="board" id="target"></div></section></div>
 <div class="controls"><label>刷法 <select id="brush" aria-label="刷法"></select></label><label>顏色 <select id="ink" aria-label="顏色"><option value="1">◆ 青漆</option><option value="0">· 深底</option></select></label></div>
 <p class="meta">點左邊的格子看預覽，再按「刷下去」。方印以所選格為左上角。虛線是刷的範圍；紅色實線是會蓋掉的正確格。</p>
 <div class="stat" role="status" id="status"></div>
 <div class="act"><button class="primary" id="apply" disabled>刷下去</button><button id="undo" disabled>撤銷</button><button id="reset">重來</button></div>
 <details id="reveal"><summary>看最少筆數</summary><p id="answer"></p></details>
+<details id="comparison" class="comparison" hidden><summary>交件後記：兩種起手的路線回放</summary>
+<p>同一張訂單，一開始進度較多的路線，真的比較快嗎？按下一筆，同時看兩條路線。</p>
+<div class="signs"><section><h2>路線甲</h2><p class="replay-note" id="route-a-note"></p><div class="board" id="route-a"></div></section><section><h2>路線乙</h2><p class="replay-note" id="route-b-note"></p><div class="board" id="route-b"></div></section></div>
+<div class="act"><button id="replay-back">← 上一筆</button><button id="replay-next">下一筆 →</button><span id="replay-step" aria-live="polite"></span></div>
+<p id="replay-result" hidden>甲 5 筆，乙 6 筆。乙第一筆對上 9 格（甲只有 8 格），但即使立刻改採最佳策略，仍至少要 6 筆；若之後每筆也只追求增加最多正確格，則要 7 筆。</p>
+<p class="meta">兩路線採一般模式，並非保護模式。回放不會更動你的牌面。</p>
+</details>
 </main>
 <script>
 'use strict';
@@ -26,7 +35,9 @@ const levels=[
  ['招牌換班','1000000110111011','1100111110000011',4,5],
  ['格子窗','1111101101001110','0100110100111110',5,7],
  ['打烊再刷','0100110111110000','0111110000011110',6,8],
+ ['搶快陷阱','1111000100011101','0011111110100001',5,6],
 ].map(([name,x,y,best,careful])=>({name,start:read(x),goal:read(y),best,careful}));
+const randomIndex=levels.length,challengeLevel=levels[3];
 const variants=['單格','整列（橫）','整欄（直）','方印（2×2）'];
 function tool(kind,i){
 const r=i>>2,c=i&3, row=r*4;
@@ -66,17 +77,41 @@ function newOrder(random=Math.random){
  return chosen;
 }
 
+// Two certified routes for the fixed challenge. Each entry: brush, anchor, ink.
+const paths=[
+ [[2,0,0],[1,8,1],[2,1,0],[1,4,1],[0,11,0]],
+ [[1,4,1],[2,0,0],[1,8,1],[2,1,0],[1,4,1],[0,11,0]]
+];
+function replayBoards(path){
+ let s=challengeLevel.start;
+ return [s,...path.map(([kind,i,ink])=>s=set(s,tool(kind,i),ink))];
+}
+const replayStates=paths.map(replayBoards);
+const describeMove=([kind,i,ink])=>variants[kind]+' · '+(kind===1?'第 '+((i>>2)+1)+' 橫列':kind===2?'第 '+((i&3)+1)+' 直欄':'第 '+((i>>2)+1)+' 列第 '+((i&3)+1)+' 欄')+' · '+(ink?'青漆':'深底');
 const $=id=>document.getElementById(id);
 function option(p,label,i){const e=document.createElement('option');e.value=i;e.textContent=label;p.appendChild(e);}
 levels.forEach((l,i)=>option($('stage'),l.name,i));variants.forEach((v,i)=>option($('brush'),v,i));
-let level,state,sel=-1,history=[];
+let level,state,sel=-1,history=[],replayStep=0;
+const replayTiles=['route-a','route-b'].map(id=>B.map(()=>{const e=document.createElement('span');$(id).appendChild(e);return e;}));
 const actual=[],target=[];
 for(let i=0;i<16;i++){
  const a=document.createElement('button'), t=document.createElement('span');
  a.type='button';a.addEventListener('click',()=>{sel=i;render();});
  $('actual').appendChild(a);$('target').appendChild(t);actual.push(a);target.push(t);
 }
-function reset(){level=levels[+$('stage').value];state=level.start;history=[];sel=-1;$('reveal').open=false;render();}
+function reset(){level=levels[+$('stage').value];state=level.start;history=[];sel=-1;$('reveal').open=false;closeReplay();render();}
+function closeReplay(){$('comparison').open=false;replayStep=0;renderReplay();}
+function renderReplay(){
+ for(let p=0;p<paths.length;p++){
+  const step=Math.min(replayStep,paths[p].length),s=replayStates[p][step];
+  replayTiles[p].forEach((e,i)=>{const on=!!(s&B[i]);e.className='tile'+(on?' on':'');e.textContent=on?'◆':'·';});
+  $(p?'route-b-note':'route-a-note').textContent=(step===0?'起始':describeMove(paths[p][step-1]))+'｜'+(16-count(s^challengeLevel.goal))+'／16 格'+(step===paths[p].length?' · '+step+' 筆交件':'');
+ }
+ $('replay-back').disabled=replayStep===0;$('replay-next').disabled=replayStep===6;
+ $('replay-step').textContent=replayStep+'／6 筆';$('replay-result').hidden=replayStep!==6;
+}
+$('replay-back').addEventListener('click',()=>{if(replayStep>0){replayStep--;renderReplay();}});
+$('replay-next').addEventListener('click',()=>{if(replayStep<6){replayStep++;renderReplay();}});
 function pending(){
  const m=sel<0?0:tool(+$('brush').value,sel),y=set(state,m,+$('ink').value);
  return {m,y,dam:spoiled(state,y,level.goal)};
@@ -92,6 +127,9 @@ function render(){
   a.setAttribute('aria-pressed',sel===i?'true':'false');
   t.setAttribute('aria-label',pos+'，'+(want?'青漆':'深底'));
  }
+ $('challenge').hidden=level!==challengeLevel;
+ $('comparison').hidden=level!==challengeLevel||!done;
+ if($('comparison').hidden&&($('comparison').open||replayStep))closeReplay();
  $('apply').disabled=done||!m||y===state||(care&&!!dam);
  $('undo').disabled=!history.length;
  const msg=done?'交件！'+(history.length===(care?level.careful:level.best)?'剛好是此模式的最少筆數。':'還可以重來，試試更少筆。'):sel<0?'先點一格，選擇下筆位置。':!m?'這裡放不下方印。':y===state?'選到的範圍已經是這個顏色。':dam?(care?'保護模式擋下這一筆，因為它會蓋掉 ':'這一筆會先蓋掉 ')+count(dam)+' 格已刷對的位置。':'這一筆不會蓋掉刷對的格子。';
@@ -108,9 +146,9 @@ for(const id of ['stage','care'])$(id).addEventListener('change',reset);
 $('reset').addEventListener('click',reset);
 $('random').addEventListener('click',()=>{
  const fresh=newOrder();
- if(levels.length===3){levels.push(fresh);option($('stage'),fresh.name,3);}
- else levels[3]=fresh;
- $('stage').value='3';reset();
+ if(levels.length===randomIndex){levels.push(fresh);option($('stage'),fresh.name,randomIndex);}
+ else levels[randomIndex]=fresh;
+ $('stage').value=String(randomIndex);reset();
 });
 $('stage').value='0';$('brush').value='0';$('ink').value='1';reset();
 </script></html>
