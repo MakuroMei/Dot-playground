@@ -1,0 +1,125 @@
+<!doctype html>
+<html lang="zh-Hant-TW"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; connect-src 'none'; base-uri 'none'; form-action 'none'">
+<title>送出前點名</title>
+<style>
+:root{color-scheme:dark;font:100%/1.55 system-ui;background:#101927;color:#f2f7ff}
+body{max-width:38rem;margin:auto;padding:1rem} h1,h2{line-height:1.2} .hint{color:#c3d1e5} section{background:#1c2b40;border:1px solid #47627f;border-radius:1rem;padding:1rem;margin-block:1rem}
+button,input{font:inherit;max-width:100%;box-sizing:border-box;min-height:44px} input{width:100%} button{border:1px solid #8eb7ee;color:inherit;background:#254063;border-radius:.75rem;padding:.5rem .75rem;margin:.35rem .25rem .15rem 0} button:disabled{opacity:.55} :focus-visible{outline:3px solid #ffd589;outline-offset:3px}
+li{overflow-wrap:anywhere;margin:.25rem 0} ul{padding-inline-start:1.3rem}
+</style>
+<main>
+<h1>送出前點名</h1><p>挑一批檔案，比對裡面有沒有內容完全一樣的副本。改檔名也會被認出；重新壓縮、變更中繼資料或截圖則不一定相同。這不是找相似照片。</p>
+<section aria-label="選取檔案">
+<label for="pick">選檔（最多 40 個、合計 512 MiB）</label><br><input id="pick" type="file" multiple>
+<button id="demo" type="button">跑一組示範</button><button id="clear" type="button">清除結果</button>
+<p class="hint">採分段讀取，只在本頁比對。不上傳、不保存、不刪除或修改原檔。示範不含任何私人檔案。</p>
+</section>
+<p id="status" role="status"></p><div id="report"></div>
+</main>
+<script>
+const MAX_N=40, MAX_BYTES=512*1024*1024, CHUNK=1024*1024;
+function bucket(bytes,sum=0) {
+  // Only a speed hint; a matching key never certifies equality.
+  for(let i=0;i<bytes.length;i++) sum=(Math.imul(sum,31)+bytes[i])|0;
+  return sum;
+}
+async function part(file,offset,end){
+  const b=new Uint8Array(await file.slice(offset,end).arrayBuffer());
+  if(b.length!==end-offset)throw Error("讀取大小不符");
+  return b;
+}
+async function fingerprint(file,stale){
+  let sum=0;
+  // Even a zero-byte file must be readable.
+  for(let off=0;off<file.size||off===0;off+=CHUNK){
+    if(stale())return null;
+    const bytes=await part(file,off,Math.min(off+CHUNK,file.size));
+    if(stale())return null;
+    sum=bucket(bytes,sum);
+  }
+  return file.size+":"+sum;
+}
+async function same(a,b,stale){
+  if(a.size!==b.size)return false;
+  for(let off=0;off<a.size||off===0;off+=CHUNK){
+    if(stale())return null;
+    const end=Math.min(off+CHUNK,a.size);
+    const [x,y]=await Promise.all([part(a,off,end),part(b,off,end)]);
+    if(stale())return null;
+    for(let i=0;i<x.length;i++)if(x[i]!==y[i])return false;
+  }
+  return true;
+}
+async function inspect(files, stale=()=>false,progress=()=>{}) {
+  if(files.length>MAX_N || files.reduce((n,f)=>n+f.size,0)>MAX_BYTES) throw Error("一次最多 40 個檔案、總計 512 MiB。請分批再試。");
+  const groups=[], bins=new Map(), failed=[];
+  for(const [i,f] of files.entries()){
+    if(stale())return null;
+    const label={n:i+1,name:f.name,size:f.size};
+    progress(i,files.length);
+    let key;
+    try {key=await fingerprint(f,stale);} catch(err) {if(stale())return null;failed.push(label);continue;}
+    if(stale()||key===null)return null;
+    const bin=bins.get(key)||[];
+    let match=null;
+    for(const g of bin){
+      let equal;
+      try{equal=await same(g.file,f,stale);}catch(err){
+        if(stale())return null;
+        // A failed re-read cannot safely certify groups already compared.
+        throw Error("重新比對時讀取失敗或大小變動。未產生結果，請重新選取檔案。");
+      }
+      if(stale()||equal===null)return null;
+      if(equal){match=g;break;}
+    }
+    if(match) match.files.push(label);
+    else {
+      const members=[label];
+      groups.push(members); bin.push({files:members,file:f}); bins.set(key,bin);
+    }
+  }
+  return {groups,failed};
+}
+const el=id=>document.getElementById(id);
+let runId=0;
+function list(title,items,section){
+  const h=document.createElement("h2"); h.textContent=title; section.append(h);
+  const ul=document.createElement("ul");
+  for(const item of items){const li=document.createElement("li"); li.textContent="第 "+item.n+" 個："+item.name+"（"+item.size+" B）"; ul.append(li);}
+  section.append(ul);
+}
+async function run(files,demo=false){
+  const token=++runId;
+  el("report").replaceChildren();
+  el("status").textContent=demo?"讀取示範…":"比對中…";
+  try {
+    const result=await inspect(files,()=>token!==runId,(i,n)=>{if(token===runId)el("status").textContent=(demo?"示範：":"")+"正在比對第 "+(i+1)+"／"+n+" 個檔案…";});
+    if(!result||token!==runId)return;
+    const {groups,failed}=result;
+    const dup=groups.filter(g=>g.length>1);
+    el("status").textContent=(demo?"示範：":"")+"已讀取 "+(files.length-failed.length)+"／"+files.length+" 個檔案。完全相同："+dup.length+" 組；同組多出的副本："+dup.reduce((n,g)=>n+g.length-1,0)+" 份。";
+    if(dup.length){const p=document.createElement("p");p.textContent="每組只留一份，可少帶 "+dup.reduce((total,g)=>total+(g.length-1)*g[0].size,0).toLocaleString("en-US")+" 位元組的檔案內容。這不是實際磁碟可回收空間；本頁不刪檔。";el("report").append(p);}
+    for(const [i,g] of dup.entries()){
+      const s=document.createElement("section");
+      list("副本第 "+(i+1)+" 組",g,s); el("report").append(s);
+    }
+    const singles=groups.filter(g=>g.length===1).flat();
+    if(singles.length){const s=document.createElement("section");list("未在已讀檔案中找到相同副本",singles,s);el("report").append(s);}
+    if(failed.length){const s=document.createElement("section");list("讀取失敗，未比對",failed,s);el("report").append(s);}
+  } catch(err) {if(token===runId)el("status").textContent=err.message;}
+}
+const pick=el("pick");
+pick.addEventListener("change",()=>{
+  const files=Array.from(pick.files);
+  pick.value="";
+  if(files.length)void run(files);
+});
+el("demo").addEventListener("click",()=>void run([
+  new File(["A\n"],"預覽.txt"),new File(["A\n"],"預覽(1).txt"),new File(["B\n"],"另一版.txt")
+],true));
+el("clear").addEventListener("click",()=>{
+  ++runId;
+  pick.value=""; el("status").textContent="已清除結果。"; el("report").replaceChildren();
+});
+</script></html>

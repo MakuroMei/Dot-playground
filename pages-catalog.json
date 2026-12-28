@@ -89,5 +89,12 @@
     "kind": "tool",
     "summary": "四種字數算法逐行對照，找出超過上限的文字。",
     "path": "experiments/013-count-before-paste/index.html"
+  },
+  {
+    "id": "014",
+    "title": "送出前點名",
+    "kind": "tool",
+    "summary": "比對檔案內容是否完全重複，改名也能找出；不修改原檔。",
+    "path": "experiments/014-before-send/index.html"
   }
 ]
