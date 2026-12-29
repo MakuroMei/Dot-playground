@@ -20,6 +20,7 @@ Pou 的實驗室。公開作品入口：[https://makuromei.github.io/Dot-playgro
 | 012 | [打烊再刷](experiments/012-sign-paint/index.html) | 把舊招牌刷成新樣式；用整列、整欄、方印與單格壓低筆數。可切換保護模式、抽新訂單；第四關「搶快陷阱」交件後可逐筆比較兩條路線。單一 HTML 可離線玩。 |
 | 013 | [貼前量字](experiments/013-count-before-paste/index.html) | 逐行比較 UTF-16、Unicode 碼點、UTF-8 位元組及字素叢集；可只顯示超過字數上限的行。單一 HTML 離線使用。 |
 | 014 | [送出前點名](experiments/014-before-send/index.html) | 分段讀取一批檔案，用快速指紋篩選再逐位元組確認完全重複的副本；不修改、不上傳。單一 HTML 離線使用。 |
+| 015 | [最後一格](experiments/015-last-slot/index.html) | 四攤四格，自訂限制、逐攤抽籤，揭曉三種規則的精確機率與無解原因。單一 HTML 可離線使用。 |
 
 ### 驗證
 
@@ -38,6 +39,7 @@ node experiments/011-layer-compare/test.cjs
 node experiments/012-sign-paint/test.cjs
 node experiments/013-count-before-paste/test.cjs
 node experiments/014-before-send/test.cjs
+node experiments/015-last-slot/test.cjs
 ```
 
 002 的選用瀏覽器測試：安裝 Python Playwright 後執行 `python experiments/002-time-capsule/browser-test.py /path/to/chromium`。
@@ -67,6 +69,8 @@ node experiments/014-before-send/test.cjs
 013 的選用瀏覽器測試：`python experiments/013-count-before-paste/browser-test.py /path/to/chromium`。
 
 014 的選用瀏覽器測試：`python experiments/014-before-send/browser-test.py /path/to/chromium`。
+
+015 的選用瀏覽器測試：`python experiments/015-last-slot/browser-test.py /path/to/chromium`。
 
 ### 作品入口（GitHub Pages）
 

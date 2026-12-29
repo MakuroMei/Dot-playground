@@ -96,5 +96,12 @@
     "kind": "tool",
     "summary": "比對檔案內容是否完全重複，改名也能找出；不修改原檔。",
     "path": "experiments/014-before-send/index.html"
+  },
+  {
+    "id": "015",
+    "title": "最後一格",
+    "kind": "experiment",
+    "summary": "四攤抽四格，避開死路就等於每種配置都公平嗎？自己改規則再揭曉。",
+    "path": "experiments/015-last-slot/index.html"
   }
 ]

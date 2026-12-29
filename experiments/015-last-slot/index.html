@@ -1,0 +1,131 @@
+<!doctype html>
+<html lang="zh-Hant-TW"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>最後一格｜夜市抽籤所</title>
+<style>
+:root{color-scheme:dark;background:#111a25;color:#f6ebd8;font:16px/1.5 system-ui,sans-serif;--mint:#84e0c5;--gold:#f6c773}
+*{box-sizing:border-box}body{margin:0}main{max-width:42rem;margin:auto;padding:14px}h1{font-size:2rem;color:var(--gold);margin:0}h2{font-size:1.15rem;margin:.2rem 0 .5rem}p{margin:.45rem 0}section{background:#202d3c;border:1px solid #586d80;border-radius:12px;padding:12px;margin:12px 0}.muted{color:#d2d9df;font-size:.88rem}.tag{color:var(--mint);letter-spacing:.1em;font-size:.8rem}button,select{font:inherit;border:1px solid #8fa5b6;color:inherit;background:#31455b;border-radius:8px;min-height:44px;padding:6px 10px;max-width:100%}button:not(:disabled){cursor:pointer}button:disabled{opacity:.5}button:focus-visible,select:focus-visible{outline:3px solid white;outline-offset:2px}button.primary{background:var(--gold);color:#251b0d;font-weight:bold}.row{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin:8px 0}table{width:100%;table-layout:fixed;border-collapse:collapse;text-align:center}th,td{padding:3px 1px;border-bottom:1px solid #536474}#matrix th:first-child{width:24%;text-align:left}#matrix button{width:100%;padding:0;min-height:44px;font-size:1.1rem;background:#293747;color:#d0d7dc}#matrix button[aria-pressed=true]{background:#145347;color:#c5ffeb;border-color:#84e0c5}#matrix button[aria-pressed=false]{border-style:dashed}.spots{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:5px;margin:12px 0}.spot{border:1px solid #8fa5b6;border-radius:8px;min-height:72px;padding:4px;text-align:center;background:#162736;display:grid;place-items:center;font-size:.85rem}.spot.filled{background:#145347;border-color:var(--mint)}.spot strong{font-size:1rem;color:var(--gold)}.stat{padding:9px;border-radius:8px;min-height:3.2em;background:#162736}.log{padding-left:1.25em;margin:.5em 0;font-size:.87rem}.log li{margin:.3em 0}.odds td{font-variant-numeric:tabular-nums;font-size:.88rem;padding:6px 0}.odds th{font-size:.84rem}.odds td:first-child{font-weight:700}.odds small{display:block;color:#c6d4e0;font-size:.72rem}.failure{color:#ffbeae}.meter{height:5px;margin:3px 5px;background:#101723;border-radius:5px;overflow:hidden}.meter span{display:block;height:100%;background:var(--mint)}.rule{flex:1;min-width:145px}.rule label{display:block}.rule select{width:100%}.notice{color:var(--gold)}[hidden]{display:none!important}
+</style>
+<main><p class="tag">POU 015 · 夜市抽籤所</p><h1>最後一格</h1><p>四個攤商要抽四個位置，但每攤能去的位置不一樣。讓大家都抽得到，跟讓每張合法配置一樣容易抽到，是同一件事嗎？</p>
+<section><h2>1. 設定今晚的規則</h2><p class="muted">點格子開關可用位置。每攤剛好一格、每格只能有一攤。抽籤順序固定 A、B、C、D；改設定會重來。</p>
+<div class="row"><button id="demo">經典題</button><button id="tight">極限題</button><button id="all">全部可用</button></div>
+<table id="matrix"><thead><tr><th scope="col">攤商</th><th scope="col">1</th><th scope="col">2</th><th scope="col">3</th><th scope="col">4</th></tr></thead><tbody id="grid"></tbody></table>
+<p id="feasible" class="notice" role="status"></p></section>
+<section><h2>2. 選一種抽法</h2>
+<div class="rule"><label for="mode">抽籤規則</label><select id="mode"><option value="blind">甲：有空就抽</option><option value="safe">乙：避開死路</option><option value="uniform">丙：完整配置等機率</option></select></div>
+<p id="ruleInfo" class="muted"></p><div class="spots" id="spots"></div><p class="stat" id="status" role="status"></p>
+<div class="row"><button id="draw" class="primary">抽下一攤</button><button id="reset">重新抽</button></div>
+<ol id="log" class="log"></ol></section>
+<section><h2>3. 揭曉機率</h2><p class="muted">不用一直重抽。這裡直接列出所有合法配置及理論機率（假設每次亂數均勻）。失敗也算一次抽籤結果。</p>
+<button id="reveal">比較三種規則</button><div id="analysis" hidden><p id="probSummary"></p><table class="odds" aria-label="三種規則的完整結果機率"><thead><tr><th scope="col">配置*</th><th scope="col">甲</th><th scope="col">乙</th><th scope="col">丙</th></tr></thead><tbody id="probs"></tbody></table>
+<p class="muted">*例如 1234 代表 A 去 1、B 去 2、C 去 3、D 去 4。分數為精確值，百分比四捨五入。</p>
+<p id="marginal"></p><p class="muted">丙讓每張合法配置一樣容易抽到，並不保證每個人抽到各位置的機率一樣，也不代表滿足所有公平標準。</p></div></section>
+</main>
+<script>
+'use strict';
+const seats=[0,1,2,3], bits=[1,2,4,8], names=['A 飲料','B 炸物','C 甜點','D 雜貨'], modes=['blind','safe','uniform'], UNIT=144;
+const presets={demo:[15,3,7,8],tight:[15,7,3,1],all:[15,15,15,15]};
+const pop=x=>bits.reduce((n,b)=>n+!!(x&b),0);
+function count(allowed,i=0,used=0){
+ if(i===4)return 1;
+ return seats.reduce((n,s)=>n+((allowed[i]&bits[s])&&!(used&bits[s])?count(allowed,i+1,used|bits[s]):0),0);
+}
+function options(allowed,mode,i,used){
+ if(i>=4)return [];
+ return seats.filter(s=>(allowed[i]&bits[s])&&!(used&bits[s])).map(s=>({s,ways:mode==='blind'?1:count(allowed,i+1,used|bits[s])})).filter(x=>x.ways).map(x=>({s:x.s,weight:mode==='uniform'?x.ways:1}));
+}
+function choose(opts,r){
+ const total=opts.reduce((n,o)=>n+o.weight,0);
+ if(!total)return null;
+ let ticket=Math.floor(r*total);
+ for(const o of opts){if(ticket<o.weight)return o.s;ticket-=o.weight;}
+ throw Error('invalid random value');
+}
+function distribution(allowed,mode){
+ const out=new Map();let failure=0;
+ function visit(i,used,route,w){
+  if(i===4){out.set(route,w);return;}
+  const choices=options(allowed,mode,i,used);
+  if(!choices.length){failure+=w;return;}
+  const sum=choices.reduce((n,o)=>n+o.weight,0);
+  for(const o of choices)visit(i+1,used|bits[o.s],route+String(o.s+1),w*o.weight/sum);
+ }
+ const n=count(allowed),den=mode==='uniform'?(n||1):UNIT;
+ visit(0,0,'',den);
+ return {out,failure,den};
+}
+function conflict(allowed){
+ for(let n=1;n<=4;n++)for(let mask=1;mask<=15;mask++){
+  if(pop(mask)!==n)continue;
+  const members=seats.filter(i=>mask&bits[i]);
+  const union=members.reduce((v,i)=>v|allowed[i],0);
+  if(pop(union)<n)return {members,slots:seats.filter(s=>union&bits[s])};
+ }
+ return null;
+}
+function frac(n,d){if(!n)return '0';if(n===d)return '1';const gcd=(a,b)=>b?gcd(b,a%b):a;const g=gcd(n,d);return (n/g)+'/'+(d/g);}
+const percent=(n,d)=>Number((100*n/d).toFixed(1))+'%';
+const $=id=>document.getElementById(id);
+let allowed=presets.demo.slice(),route=[],failed=false,events=[];
+const grid=[];
+for(let i=0;i<4;i++){
+ const tr=document.createElement('tr'),th=document.createElement('th');th.scope='row';th.textContent=names[i];tr.append(th);
+ for(let s=0;s<4;s++){
+  const td=document.createElement('td'),b=document.createElement('button');b.type='button';
+  b.setAttribute('aria-label',names[i]+'：位置 '+(s+1));
+  b.addEventListener('click',()=>{allowed[i]^=bits[s];restart(true);});
+  td.append(b);tr.append(td);grid.push(b);
+ }
+ $('grid').append(tr);
+}
+const spotEls=seats.map(s=>{const d=document.createElement('div');d.className='spot';$('spots').append(d);return d;});
+const used=()=>route.reduce((n,s)=>n|bits[s],0);
+const current=()=>$('mode').value;
+function restart(hide=false){route=[];failed=false;events=[];if(hide)$('analysis').hidden=true;render();}
+function render(){
+ for(let i=0;i<4;i++)for(let s=0;s<4;s++){
+  const b=grid[i*4+s],on=!!(allowed[i]&bits[s]);b.textContent=on?'✓':'×';b.setAttribute('aria-pressed',String(on));
+ }
+ const n=count(allowed),c=n?null:conflict(allowed),mode=current();
+ $('feasible').textContent=n?'有 '+n+' 張合法配置。':'沒有合法配置。'+c.members.map(i=>names[i][0]).join('、')+' 共 '+c.members.length+' 攤，但合計只可用 '+c.slots.length+' 格'+(c.slots.length?'（'+c.slots.map(s=>s+1).join('、')+'）':'')+'。請調整限制。';
+ $('ruleInfo').textContent=mode==='blind'?'每攤從自己仍可用的空格等機率抽，到死路就停。':mode==='safe'?'每攤只從還能完成配置的空格等機率抽，不會卡死（有解時）。':'依各空格後續可完成的配置數加權抽，等同一開始均勻抽一張完整配置。';
+ spotEls.forEach((e,s)=>{const i=route.indexOf(s);e.className='spot'+(i>=0?' filled':'');e.replaceChildren();const strong=document.createElement('strong');strong.textContent='位置 '+(s+1);e.append(strong,document.createTextNode(i<0?'空位':names[i]));});
+ const done=route.length===4;
+ $('draw').disabled=!n||done||failed;
+ $('draw').textContent=route.length===0?'抽第一攤':'抽下一攤';
+ $('status').textContent=!n?'請先讓這張題目有解。':failed?'卡住了！'+names[route.length]+' 沒有可抽的位置。':done?'全部到位！配置 '+route.map(s=>s+1).join('')+'。':names[route.length]+' 準備抽籤（已分配 '+route.length+'／4 攤）。';
+ $('log').replaceChildren();events.forEach(t=>{const li=document.createElement('li');li.textContent=t;$('log').append(li);});
+ $('reveal').disabled=!n;
+ if(!n)$('analysis').hidden=true;
+}
+function draw(){
+ if($('draw').disabled)return;
+ const i=route.length,opts=options(allowed,current(),i,used());
+ if(!opts.length){failed=true;render();return;}
+ const s=choose(opts,Math.random());
+ const weights=opts.map(o=>String(o.s+1)+'（'+o.weight+'）').join('、');
+ events.push(names[i]+'：候選／權重 '+weights+' → 抽中 '+(s+1));
+ route.push(s);
+ if(route.length<4&&!options(allowed,current(),route.length,used()).length)failed=true;
+ render();
+}
+function probability(){
+ if(!count(allowed))return;
+ const ds=modes.map(m=>distribution(allowed,m)),valid=ds[2].out;
+ const tbody=$('probs');tbody.replaceChildren();
+ function row(title,vals,fail=false){
+  const tr=document.createElement('tr');if(fail)tr.className='failure';
+  const first=document.createElement('td');first.textContent=title;tr.append(first);
+  vals.forEach(([n,d])=>{const td=document.createElement('td'),small=document.createElement('small'),meter=document.createElement('div'),bar=document.createElement('span');td.textContent=frac(n,d);small.textContent=percent(n,d);meter.className='meter';bar.style.width=(100*n/d)+'%';meter.append(bar);td.append(small,meter);tr.append(td);});
+  tbody.append(tr);
+ }
+ for(const key of valid.keys())row(key,ds.map(d=>[d.out.get(key)||0,d.den]));
+ row('失敗',ds.map(d=>[d.failure,d.den]),true);
+ const biased=[...ds[1].out.values()].some(w=>w*valid.size!==ds[1].den);
+ $('probSummary').textContent='甲失敗機率 '+percent(ds[0].failure,ds[0].den)+'。乙保證完成，但'+(biased?'合法配置並不等機率。':'在這張題目上剛好等機率。')+'丙有 '+valid.size+' 張合法配置，每張 '+frac(1,valid.size)+'。';
+ const marg=seats.map(s=>[...valid.keys()].filter(k=>k[0]===String(s+1)).length);
+ $('marginal').textContent='丙的 A 攤各位置機率：'+marg.map((n,s)=>(s+1)+' 號 '+percent(n,valid.size)).join('、')+'。';
+ $('analysis').hidden=false;
+}
+for(const k of Object.keys(presets))$(k).addEventListener('click',()=>{allowed=presets[k].slice();restart(true);});
+$('mode').addEventListener('change',()=>restart());$('draw').addEventListener('click',draw);$('reset').addEventListener('click',()=>restart());$('reveal').addEventListener('click',probability);restart(true);
+</script></html>
