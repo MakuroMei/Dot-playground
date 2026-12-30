@@ -1,0 +1,115 @@
+<!doctype html>
+<html lang="zh-Hant-TW"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; connect-src 'none'; base-uri 'none'; form-action 'none'">
+<title>一位元組的雪崩</title>
+<style>
+:root{color-scheme:dark;background:#111a25;color:#f6f1e6;font:16px/1.55 system-ui,sans-serif;--mint:#82e2bd;--orange:#ffb56c}
+*{box-sizing:border-box}body{margin:0}main{margin:auto;max-width:44rem;padding:14px}h1{font-size:2rem;line-height:1.2;color:var(--mint);margin:.12em 0}h2{font-size:1.1rem;margin:.2em 0 .5em}p{margin:.5em 0}section{background:#1f2d3c;border:1px solid #526c83;border-radius:12px;padding:12px;margin:12px 0}.tag{color:#b0cce0;font-size:.8rem;letter-spacing:.12em}.muted{font-size:.88rem;color:#c5cfdb}button,input{font:inherit;max-width:100%;min-height:44px}button{color:inherit;background:#304a63;border:1px solid #8eacc6;border-radius:8px;padding:6px 11px;cursor:pointer}button:disabled{opacity:.5;cursor:default}button:focus-visible,input:focus-visible{outline:3px solid white;outline-offset:2px}.row{display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin:.55em 0}.primary{background:var(--mint);color:#102b20;font-weight:bold}.files label{display:block;margin:.6em 0}.files input{display:block;width:100%;padding:4px;border:1px solid #536c83;border-radius:6px}.files{margin-top:.6em}canvas{display:block;width:100%;height:36px;border-radius:5px;background:#141d26;image-rendering:pixelated}.pill{display:inline-block;width:.85em;height:.85em;border-radius:3px;margin-right:4px}.reuse{background:var(--mint)}.missing{background:var(--orange)}.big{font-size:1.35rem;font-weight:700;color:var(--orange);overflow-wrap:anywhere}.label{color:#9dc5d7;font-size:.86rem}.stat{background:#142331;padding:9px;border-radius:7px}.map{border-top:1px solid #536c83;padding-top:.6em;margin-top:.7em}.map p{margin:.25em 0}[hidden]{display:none!important}
+</style>
+<main><p class="tag">POU 016 · 增量備份研究所</p><h1>一位元組的雪崩</h1><p>在檔案的前面塞進一個位元組，後面明明沒改，為什麼有時候備份會像整份重來？試試兩種切檔案的方式。</p>
+<section><h2>1. 先做一個小實驗</h2><p class="muted">每次從相同的 128 KiB 合成檔案開始，在距開頭 1,234 B 處做一個改動。</p><div class="row"><button id="insert">插入 1 B</button><button id="remove">刪除 1 B</button><button id="replace">替換 1 B</button></div><h2>或比對自己的兩份檔案</h2><div class="files"><label>舊檔（最多 8 MiB）<input id="old" type="file"></label><label>新檔（最多 8 MiB）<input id="new" type="file"></label></div><div class="row"><button id="compare" class="primary" disabled>開始比對</button><button id="clear">清除</button></div><p class="muted">只在本機瀏覽器讀取，不上傳、不改檔、不保存。示範完全使用合成資料。</p></section>
+<p role="status" class="stat" id="status">先選一種示範，或選兩份檔案。</p>
+<section id="result" hidden><h2>2. 假設備份端已經有舊檔</h2><p id="size"></p><p class="muted"><span class="pill reuse"></span>可直接重用　<span class="pill missing"></span>此切法須提供的新內容</p>
+<div class="map"><p class="label">固定切塊 · 每 1 KiB 一塊</p><p class="big" id="fixedNeed"></p><p id="fixedReuse"></p><canvas width="600" height="36" id="fixedMap" aria-label="固定切塊的新檔內容分布"></canvas></div>
+<div class="map"><p class="label">依內容切塊 · 512 B 到 4 KiB（末塊可更短）</p><p class="big" id="rollingNeed"></p><p id="rollingReuse"></p><canvas width="600" height="36" id="rollingMap" aria-label="依內容切塊的新檔內容分布"></canvas></div>
+<p id="conclusion" class="stat"></p><p class="muted">每條色帶從左到右代表新檔位元組位置；細區塊可能因解析度合併。只計算能在舊檔找到完全相同區塊的內容量；忽略索引、區塊清單、壓縮及傳輸協定成本。不是實際備份、磁碟空間或最小差分；內容切塊也不一定永遠更省。</p>
+</section>
+<section><h2>為什麼？</h2><p>固定切塊靠距離，插入一個位元組會讓後面的切線錯位。依內容切塊則看前面 64 個位元組的滾動指紋，在適合的位置切開，因此有機會重新對齊。指紋只用來找候選，真正重用之前還會逐位元組確認相同。</p></section>
+</main>
+<script>
+'use strict';
+const FIX=1024,MIN=512,MAX=4096,WINDOW=64,P=16777619,CAP=8*1024*1024;
+let power=1;for(let i=0;i<WINDOW;i++)power=Math.imul(power,P);
+function blocks(a,kind){
+ const out=[];let start=0,h=0;
+ for(let i=0;i<a.length;i++){
+  const end=i+1;
+  if(kind==='fixed'){
+   if(end-start===FIX||end===a.length){out.push([start,end]);start=end;}continue;
+  }
+  // h is a polynomial of the last WINDOW bytes, modulo 2^32.
+  h=(Math.imul(h,P)+a[i]-(i>=WINDOW?Math.imul(a[i-WINDOW],power):0))|0;
+  const len=end-start;
+  if(end===a.length||len===MAX||(len>=MIN&&(h&1023)===0)){out.push([start,end]);start=end;}
+ }
+ return out;
+}
+function key(a,s,e){
+ let h=2166136261;for(let i=s;i<e;i++)h=Math.imul(h^a[i],16777619);
+ return (e-s)+':'+(h>>>0);
+}
+function equal(a,s,b,t,n){
+ for(let i=0;i<n;i++)if(a[s+i]!==b[t+i])return false;
+ return true;
+}
+function analyze(a,b,kind,fingerprint=key){
+ const before=blocks(a,kind),after=blocks(b,kind),dict=new Map();
+ for(const [s,e] of before){const k=fingerprint(a,s,e),ls=dict.get(k)||[];ls.push([s,e]);dict.set(k,ls);}
+ let reused=0;
+ const rows=after.map(([s,e])=>{
+  const candidate=(dict.get(fingerprint(b,s,e))||[]).find(([x,y])=>y-x===e-s&&equal(a,x,b,s,e-s));
+  const old=candidate?candidate[0]:null;
+  if(old!==null)reused+=e-s;
+  return {start:s,end:e,old};
+ });
+ return {reused,needed:b.length-reused,oldBlocks:before.length,newBlocks:after.length,rows};
+}
+function sample(op){
+ let x=0x1a2b3c4d;
+ const a=new Uint8Array(128*1024);
+ for(let i=0;i<a.length;i++){x^=x<<13;x^=x>>>17;x^=x<<5;a[i]=x&255;}
+ const pos=1234,b=new Uint8Array(a.length+(op==='insert'?1:op==='remove'?-1:0));
+ if(op==='insert'){b.set(a.subarray(0,pos));b[pos]=91;b.set(a.subarray(pos),pos+1);}
+ else if(op==='remove'){b.set(a.subarray(0,pos));b.set(a.subarray(pos+1),pos);}
+ else{b.set(a);b[pos]^=1;}
+ return [a,b];
+}
+const $=id=>document.getElementById(id),fmt=n=>n.toLocaleString('en-US')+' B',pct=(n,t)=>t?(100*n/t).toFixed(2)+'%':'不適用';
+let token=0;
+function update(){const files=[$('old').files[0],$('new').files[0]];$('compare').disabled=!files.every(Boolean);}
+function resetResult(msg){++token;$('result').hidden=true;$('status').textContent=msg;update();}
+function showMap(canvas,rows,size){
+ const ctx=canvas.getContext('2d');ctx.clearRect(0,0,canvas.width,canvas.height);
+ ctx.fillStyle='#141d26';ctx.fillRect(0,0,canvas.width,canvas.height);
+ if(!size)return;
+ // Per-pixel samples; never round each block independently to an oversized rectangle.
+ let j=0;
+ for(let x=0;x<canvas.width;x++){
+  const off=Math.floor(x*size/canvas.width);
+  while(j+1<rows.length&&off>=rows[j].end)j++;
+  ctx.fillStyle=rows[j].old===null?'#ffb56c':'#82e2bd';ctx.fillRect(x,0,1,canvas.height);
+ }
+}
+function report(a,b,label){
+ const fx=analyze(a,b,'fixed'),rl=analyze(a,b,'rolling');
+ $('status').textContent=label+' · 比對完成';
+ $('size').textContent='舊檔 '+fmt(a.length)+'；新檔 '+fmt(b.length)+'。';
+ for(const [id,r] of [['fixed',fx],['rolling',rl]]){
+  $(id+'Need').textContent='須提供 '+fmt(r.needed);
+  $(id+'Reuse').textContent='重用 '+fmt(r.reused)+'（'+pct(r.reused,b.length)+'） · 區塊 '+r.oldBlocks+' → '+r.newBlocks;
+  showMap($(id+'Map'),r.rows,b.length);
+ }
+ const delta=fx.needed-rl.needed;
+ $('conclusion').textContent=delta>0?'這次依內容切塊少提供 '+fmt(delta)+'。':delta<0?'這次固定切塊少提供 '+fmt(-delta)+'。':'兩種切法須提供的內容量相同。';
+ $('result').hidden=false;
+}
+async function compare(){
+ const [a,b]=[$('old').files[0],$('new').files[0]];
+ if(!a||!b)return;
+ resetResult('讀取並比對中…');const t=token;
+ if(a.size>CAP||b.size>CAP){$('status').textContent='各檔最多 8 MiB。請更換檔案。';return;}
+ try{
+  const [x,y]=await Promise.all([a.arrayBuffer(),b.arrayBuffer()]);
+  if(t!==token)return;
+  if(x.byteLength!==a.size||y.byteLength!==b.size)throw Error('size');
+  report(new Uint8Array(x),new Uint8Array(y),'自選檔案');
+ }catch(e){if(t===token)$('status').textContent='讀取失敗或檔案大小變動。請重新選取。';}
+}
+for(const [op,title] of [['insert','插入 1 B'],['remove','刪除 1 B'],['replace','替換 1 B']]){
+ $(op).addEventListener('click',()=>{$('old').value='';$('new').value='';resetResult('示範比對中…');report(...sample(op),'示範：'+title);});
+}
+for(const id of ['old','new'])$(id).addEventListener('change',()=>resetResult('檔案已變更，請開始比對。'));
+$('compare').addEventListener('click',()=>void compare());
+$('clear').addEventListener('click',()=>{$('old').value='';$('new').value='';resetResult('已清除。');});
+update();
+</script></html>

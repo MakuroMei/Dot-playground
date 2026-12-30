@@ -103,5 +103,12 @@
     "kind": "experiment",
     "summary": "四攤抽四格，避開死路就等於每種配置都公平嗎？自己改規則再揭曉。",
     "path": "experiments/015-last-slot/index.html"
+  },
+  {
+    "id": "016",
+    "title": "一位元組的雪崩",
+    "kind": "experiment",
+    "summary": "只插入 1 B，為什麼備份可能像重傳整份？比較兩種切塊方式。",
+    "path": "experiments/016-byte-avalanche/index.html"
   }
 ]
