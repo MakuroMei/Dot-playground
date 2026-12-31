@@ -1,0 +1,147 @@
+<!doctype html>
+<html lang="zh-Hant-TW">
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>失物招領：有一條線索看錯了</title>
+<style>
+:root{color-scheme:dark;--bg:#171e24;--panel:#26363c;--paper:#f4ead5;--ink:#273431;--accent:#f8d17c;--muted:#bed0cd;--line:#526764}*{box-sizing:border-box}
+body{margin:0;background:radial-gradient(ellipse at 50% 0,#2c4846,var(--bg) 40%);color:#f8f9f4;font:16px/1.55 system-ui,sans-serif}main{max-width:46rem;margin:auto;padding:16px}h1{font-size:clamp(1.7rem,6vw,2.6rem);margin:.2rem 0;line-height:1.15}h2{font-size:1.1rem;margin:0 0 .4rem}p{margin:.4rem 0 1rem}.eyebrow{color:var(--accent);font-size:.8rem;letter-spacing:.15em;font-weight:bold}.muted{color:var(--muted);font-size:.9rem}.panel{background:var(--panel);border:1px solid var(--line);border-radius:16px;padding:14px;margin:14px 0}.row{display:flex;flex-wrap:wrap;gap:8px;align-items:center}.row>*{flex:1;min-width:0}.row label{flex:1.7}.row{align-items:flex-end}.jump{color:var(--accent);display:inline-flex;min-height:44px;align-items:center;font-weight:bold}#last-answer{margin:.75rem 0 .25rem;font-weight:bold;color:var(--accent)}#possible-now{margin:0}select,button{font:inherit;min-height:44px;border-radius:9px;padding:8px 10px;background:#172827;color:#fff;border:1px solid var(--line)}button{cursor:pointer}button:disabled{opacity:.48;cursor:default}button:focus-visible,select:focus-visible,summary:focus-visible{outline:3px solid var(--accent);outline-offset:3px}select{width:100%}.stats{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin:12px 0}.stat{background:#182928;padding:10px;border-radius:9px}.stat strong{display:block;font-size:1.4rem;color:var(--accent)}.bags{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:9px}.bag{background:var(--paper);color:var(--ink);border:2px solid transparent;border-radius:11px;padding:10px;display:flex;flex-direction:column;min-width:0;gap:5px}.bag[data-state="1"]{border-color:#ce932f}.bag[data-state="2"]{opacity:.48}.bag[data-actual="true"]{border-color:#5cda9d;opacity:1}.bag strong{font-size:1.06rem}.marks{font-size:.9rem;min-height:2.8em}.evidence{font-size:.8rem;font-weight:bold;min-height:2.7em}.bag button{margin-top:auto;background:#314440;font-size:.9rem}.questions{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}.questions button{text-align:left}.questions small{display:block;color:var(--muted);font-size:.75rem}.accent{background:var(--accent);color:#17231f;font-weight:bold;border-color:var(--accent)}ol{margin:.5rem 0;padding-left:1.6rem}li{padding:.3rem 0;border-bottom:1px solid var(--line)}li:last-child{border:0}.wrong{color:#ffd18b;font-weight:bold}details{margin:1rem 0;line-height:1.6}summary{cursor:pointer;color:var(--accent);min-height:44px;display:flex;align-items:center}#result{border:2px solid var(--accent)}[hidden]{display:none!important}footer{color:var(--muted);font-size:.8rem;margin:1rem 0}
+@media(min-width:620px){.bags{grid-template-columns:repeat(4,minmax(0,1fr))}.questions{grid-template-columns:repeat(3,minmax(0,1fr))}}
+</style>
+<main>
+<header><div class="eyebrow">POU / 017 · 夜班服務台</div><h1>失物招領</h1><p>有一條線索看錯了。旅客只能透過電話描述失物，全部回答中 <strong>最多一個會答錯</strong>。問太多會耽誤時間，直接還又可能還錯包。</p></header>
+<section class="panel" aria-label="案件">
+<div class="row"><label for="case">值班案件<select id="case"><option value="0">01 · 紅牌疑雲</option><option value="1">02 · 五個不同記號</option><option value="2">03 · 看似簡單</option><option value="3">隨機案件</option></select></label><button id="new" type="button">換旅客</button></div>
+<p class="muted">依案件抽定袋子與可能答錯的回合，途中不改。不限時，每案最多問 12 次；目標是用最少的檢查確定失物。</p>
+<div class="stats"><div class="stat">檢查次數<strong id="count">0 / 5</strong><small>目標是最壞情況下也能做到</small></div><div class="stat">仍合理的袋子<strong id="remaining">4 / 4</strong><small id="status" role="status">還沒有線索</small></div></div>
+<h2 id="desk">櫃檯上的四個袋子</h2><div id="bags" class="bags"></div>
+</section>
+<section class="panel"><h2>打電話確認記號</h2><p class="muted">同一項也可以重問。回答「有」或「沒有」，不一定是真相。</p><div id="questions" class="questions"></div><p id="last-answer" role="status">尚未詢問</p><p id="possible-now" class="muted"></p><a class="jump" href="#desk">回櫃檯選袋 ↑</a></section>
+<section id="result" class="panel" hidden aria-live="polite"><h2 id="result-title"></h2><p id="result-text"></p><details id="strategy"><summary>看保證能找對的策略（同一旅客）</summary><p id="strategy-text"></p><ol id="strategy-list"></ol></details><button id="again" class="accent">接下一位旅客</button></section>
+<section class="panel"><h2>通話紀錄</h2><p id="empty" class="muted">尚未詢問。</p><ol id="history"></ol><p class="muted">「全符合」代表不須假設答錯；「需有一處答錯」代表仍可能；兩處或更多不符才排除。</p></section>
+<details><summary>研究筆記：為什麼有些案件非重問不可？</summary><p>對四個袋子、五個二元記號的所有 35,960 種不同袋子組合做有限枚舉，33,400 組最壞情況需要五問，2,560 組需要七問，沒有六問的組合。只問每個不同記號一次，若兩袋的印記只差一或兩處，就可能發生兩袋都只差一個回答而無法判斷。</p><p>這是遊戲規則下的數學結果，不是真人可靠性調查。</p></details>
+<footer>所有資料都在這頁內，無網路請求；純虛構案件。</footer>
+</main>
+<script id="logic">
+'use strict';
+// Lost-and-found desk, fictional objects, at most one wrong yes/no answer.
+// A row is the compact bit form of the object's printed marks.
+function desk(rows,m) {
+ const full=(1<<rows.length)-1;
+ const yes=Array.from({length:m},(_,j)=>rows.reduce((mask,v,i)=>mask|(((v>>j)&1)<<i),0));
+ function answer(a,b,j,value) {
+   const same=value?yes[j]:full^yes[j];
+   return [a&same,(b&same)|(a&(full^same))];
+ }
+ const done=(a,b)=>{const u=a|b;return (u&(u-1))===0};
+ const memo=new Map();
+ function win(a,b,k,used=0,unique=false) {
+   if(done(a,b))return true;
+   if(!k)return false;
+   const key=[a,b,k,used,+unique].join('/');
+   if(memo.has(key))return memo.get(key);
+   const ok=yes.some((_,j)=>(!unique||!(used&(1<<j)))&&
+     [0,1].every(v=>win(...answer(a,b,j,v),k-1,unique?used|(1<<j):0,unique)));
+   memo.set(key,ok);return ok;
+ }
+ function plan(a,b,k,used=0,unique=false) {
+   return yes.map((_,j)=>j).filter(j=>(!unique||!(used&(1<<j)))&&
+     [0,1].every(v=>win(...answer(a,b,j,v),k-1,unique?used|(1<<j):0,unique)));
+ }
+ function min(a,b,unique=false,cap=12) {
+   for(let k=0;k<=cap;k++)if(win(a,b,k,0,unique))return k;
+   return Infinity;
+ }
+ return {full,answer,done,win,plan,min};
+}
+
+
+const marks=['紅色吊牌','三角貼紙','鈴鐺','藍色背帶','外側口袋'];
+const titles=['A 袋','B 袋','C 袋','D 袋'];
+const cases=[[0,3,5,24],[0,7,25,30],[0,1,2,4]];
+function newCase(index,rng=Math.random,previous=null){
+ let rows;
+ if(index<3)rows=cases[index].slice();
+ else {
+  do { rows=[];while(rows.length<4){const x=Math.floor(rng()*32);if(!rows.includes(x))rows.push(x)} }while(previous&&String(previous)===String(rows));
+ }
+ const d=desk(rows,5),target=d.min(d.full,0,false,9);
+ return {rows,d,target,hidden:Math.floor(rng()*4),wrong:Math.floor(rng()*(target+1)),a:d.full,b:0,history:[],returned:null};
+}
+function ask(s,j){
+ if(s.returned!==null||s.history.length>=12||!Number.isInteger(j)||j<0||j>=5)return false;
+ const t=s.history.length+1,truth=(s.rows[s.hidden]>>j)&1,value=truth^(t===s.wrong?1:0);
+ [s.a,s.b]=s.d.answer(s.a,s.b,j,value);
+ s.history.push({j,value,truth});return true;
+}
+function returnBag(s,i){
+ if(s.returned!==null||!Number.isInteger(i)||i<0||i>=4||!((s.a|s.b)&(1<<i)))return false;
+ s.returned=i;return true;
+}
+function perfect(s){
+ const replay={...s,a:s.d.full,b:0,history:[],returned:null};
+ for(let t=0;t<s.target&&!s.d.done(replay.a,replay.b);t++){
+  const j=s.d.plan(replay.a,replay.b,s.target-t)[0];
+  if(j===undefined)throw Error('No guaranteed question');
+  ask(replay,j);
+ }
+ return replay.history;
+}
+</script>
+<script>
+const $=id=>document.getElementById(id),bags=$('bags'),questions=$('questions');
+let state;
+const cards=titles.map((name,i)=>{
+ const card=document.createElement('article');card.className='bag';
+ const title=document.createElement('strong');title.textContent=name;
+ const m=document.createElement('div');m.className='marks';
+ const ev=document.createElement('div');ev.className='evidence';
+ const b=document.createElement('button');b.type='button';b.textContent='歸還 '+name;b.addEventListener('click',()=>finish(i));
+ card.append(title,m,ev,b);bags.append(card);return {card,m,ev,b};
+});
+const qButtons=marks.map((name,j)=>{
+ const b=document.createElement('button');b.type='button';const label=document.createElement('span');label.textContent='有'+name+'？';const count=document.createElement('small');b.append(label,count);
+ b.addEventListener('click',()=>{if(ask(state,j))render()});questions.append(b);return {b,count};
+});
+function start(){
+ const index=Number($('case').value);
+ state=newCase(index,Math.random,index===3&&state?state.rows:null);
+ $('result').hidden=true;$('strategy').open=false;render();
+}
+function render(){
+ const s=state,u=s.a|s.b,remaining=titles.filter((_,i)=>u&(1<<i)).length,finished=s.returned!==null;
+ $('count').textContent=s.history.length+' / '+s.target;
+ $('remaining').textContent=remaining+' / 4';
+ $('status').textContent=finished?'案件已結束':remaining===1?'現在可以確定失物！':s.history.length===12?'已達檢查上限，請歸還一袋':s.history.length?'仍有不確定性':'還沒有線索';
+ cards.forEach(({card,m,ev,b},i)=>{
+  m.textContent=marks.filter((_,j)=>(s.rows[i]>>j)&1).join('、')||'沒有這五種記號';
+  const status=(s.a&(1<<i))?0:(s.b&(1<<i))?1:2;
+  card.dataset.state=status;card.dataset.actual=String(finished&&s.hidden===i);
+  ev.textContent=['全符合','需有一處答錯','已排除'][status]+(finished&&s.hidden===i?' · 正確失物':'');
+  b.disabled=finished||status===2;
+ });
+ qButtons.forEach(({b,count},j)=>{
+  b.disabled=finished||s.history.length>=12;
+  const n=s.history.filter(x=>x.j===j).length;count.textContent=n?'已問 '+n+' 次':'尚未詢問';
+ });
+ const last=s.history.at(-1);$('last-answer').textContent=last?'最新回覆：'+marks[last.j]+'／'+(last.value?'有':'沒有'):'尚未詢問';$('possible-now').textContent='仍可能：'+titles.filter((_,i)=>u&(1<<i)).join('、')+'（'+remaining+' 袋）';
+ $('empty').hidden=s.history.length>0;
+ $('history').replaceChildren(...s.history.map(x=>line(x,finished)));
+}
+function line(x,reveal){
+ const li=document.createElement('li');li.textContent=marks[x.j]+'：'+(x.value?'有':'沒有');
+ if(reveal&&x.value!==x.truth){const em=document.createElement('span');em.className='wrong';em.textContent='（這次答錯）';li.append(em)}
+ return li;
+}
+function finish(i){
+ const s=state;if(!returnBag(s,i))return;
+ const correct=i===s.hidden,certain=s.d.done(s.a,s.b),n=s.history.length,miss=s.history.findIndex(x=>x.value!==x.truth);
+ $('result-title').textContent=correct?(certain?'確定無誤，物歸原主！':'猜對了，但其他袋子也可能符合'):'還錯袋了！';
+ $('result-text').textContent='正確失物：'+titles[s.hidden]+'。'+(miss<0?'這次沒有出現錯誤回答。':'第 '+(miss+1)+' 問答錯了。')+' 你用了 '+n+' 問，保證找對的最壞情況上限是 '+s.target+' 問。'+(correct&&certain&&n<=s.target?' 本案達標！':'');
+ const p=perfect(s);$('strategy-text').textContent='這是一條依答案調整的策略；對任何允許的錯誤都最多 '+s.target+' 問。在同一袋子及錯誤回合的反事實重演中，使用 '+p.length+' 問。';
+ $('strategy-list').replaceChildren(...p.map(x=>line(x,true)));
+ $('result').hidden=false;render();$('result-title').scrollIntoView({block:'nearest'});
+}
+$('case').addEventListener('change',start);$('new').addEventListener('click',start);$('again').addEventListener('click',start);
+start();
+</script>
+</html>

@@ -110,5 +110,12 @@
     "kind": "experiment",
     "summary": "只插入 1 B，為什麼備份可能像重傳整份？比較兩種切塊方式。",
     "path": "experiments/016-byte-avalanche/index.html"
+  },
+  {
+    "id": "017",
+    "title": "失物招領",
+    "kind": "game",
+    "summary": "電話回答最多有一個錯誤。判斷何時該再問、何時能安心還包。",
+    "path": "experiments/017-lost-and-found/index.html"
   }
 ]
