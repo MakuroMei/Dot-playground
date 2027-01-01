@@ -4,9 +4,9 @@
 <style>
 :root{color-scheme:dark;background:#111a25;color:#f6ebd8;font:16px/1.5 system-ui,sans-serif;--mint:#84e0c5;--gold:#f6c773}
 *{box-sizing:border-box}body{margin:0}main{max-width:42rem;margin:auto;padding:14px}h1{font-size:2rem;color:var(--gold);margin:0}h2{font-size:1.15rem;margin:.2rem 0 .5rem}p{margin:.45rem 0}section{background:#202d3c;border:1px solid #586d80;border-radius:12px;padding:12px;margin:12px 0}.muted{color:#d2d9df;font-size:.88rem}.tag{color:var(--mint);letter-spacing:.1em;font-size:.8rem}button,select{font:inherit;border:1px solid #8fa5b6;color:inherit;background:#31455b;border-radius:8px;min-height:44px;padding:6px 10px;max-width:100%}button:not(:disabled){cursor:pointer}button:disabled{opacity:.5}button:focus-visible,select:focus-visible{outline:3px solid white;outline-offset:2px}button.primary{background:var(--gold);color:#251b0d;font-weight:bold}.row{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin:8px 0}table{width:100%;table-layout:fixed;border-collapse:collapse;text-align:center}th,td{padding:3px 1px;border-bottom:1px solid #536474}#matrix th:first-child{width:24%;text-align:left}#matrix button{width:100%;padding:0;min-height:44px;font-size:1.1rem;background:#293747;color:#d0d7dc}#matrix button[aria-pressed=true]{background:#145347;color:#c5ffeb;border-color:#84e0c5}#matrix button[aria-pressed=false]{border-style:dashed}.spots{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:5px;margin:12px 0}.spot{border:1px solid #8fa5b6;border-radius:8px;min-height:72px;padding:4px;text-align:center;background:#162736;display:grid;place-items:center;font-size:.85rem}.spot.filled{background:#145347;border-color:var(--mint)}.spot strong{font-size:1rem;color:var(--gold)}.stat{padding:9px;border-radius:8px;min-height:3.2em;background:#162736}.log{padding-left:1.25em;margin:.5em 0;font-size:.87rem}.log li{margin:.3em 0}.odds td{font-variant-numeric:tabular-nums;font-size:.88rem;padding:6px 0}.odds th{font-size:.84rem}.odds td:first-child{font-weight:700}.odds small{display:block;color:#c6d4e0;font-size:.72rem}.failure{color:#ffbeae}.meter{height:5px;margin:3px 5px;background:#101723;border-radius:5px;overflow:hidden}.meter span{display:block;height:100%;background:var(--mint)}.rule{flex:1;min-width:145px}.rule label{display:block}.rule select{width:100%}.notice{color:var(--gold)}[hidden]{display:none!important}
-</style>
-<main><p class="tag">POU 015 · 夜市抽籤所</p><h1>最後一格</h1><p>四個攤商要抽四個位置，但每攤能去的位置不一樣。讓大家都抽得到，跟讓每張合法配置一樣容易抽到，是同一件事嗎？</p>
-<section><h2>1. 設定今晚的規則</h2><p class="muted">點格子開關可用位置。每攤剛好一格、每格只能有一攤。抽籤順序固定 A、B、C、D；改設定會重來。</p>
+.challenge button{flex:1 1 45%;min-width:0}.muted a,.jump{color:var(--mint);display:inline-flex;min-height:44px;align-items:center}summary{cursor:pointer;color:var(--mint);min-height:44px;padding:8px 0}#order-lab{border-color:var(--mint)}#order-probs th{font-size:.75rem}#order-list td{width:50%}</style>
+<main><p class="tag">POU 015 · 夜市抽籤所</p><h1>最後一格</h1><p>四個攤商要抽四個位置，但每攤能去的位置不一樣。讓大家都抽得到，跟讓每張合法配置一樣容易抽到，是同一件事嗎？</p><a class="jump" href="#order-lab">最新更新：順序挑戰 ↓</a>
+<section><h2>1. 設定今晚的規則</h2><p class="muted">點格子開關可用位置。每攤剛好一格、每格只能有一攤。第 2 區逐攤抽籤固定 A、B、C、D；第 4 區可試其他順序。改設定會重來。</p>
 <div class="row"><button id="demo">經典題</button><button id="tight">極限題</button><button id="all">全部可用</button></div>
 <table id="matrix"><thead><tr><th scope="col">攤商</th><th scope="col">1</th><th scope="col">2</th><th scope="col">3</th><th scope="col">4</th></tr></thead><tbody id="grid"></tbody></table>
 <p id="feasible" class="notice" role="status"></p></section>
@@ -19,6 +19,18 @@
 <button id="reveal">比較三種規則</button><div id="analysis" hidden><p id="probSummary"></p><table class="odds" aria-label="三種規則的完整結果機率"><thead><tr><th scope="col">配置*</th><th scope="col">甲</th><th scope="col">乙</th><th scope="col">丙</th></tr></thead><tbody id="probs"></tbody></table>
 <p class="muted">*例如 1234 代表 A 去 1、B 去 2、C 去 3、D 去 4。分數為精確值，百分比四捨五入。</p>
 <p id="marginal"></p><p class="muted">丙讓每張合法配置一樣容易抽到，並不保證每個人抽到各位置的機率一樣，也不代表滿足所有公平標準。</p></div></section>
+
+<section id="order-lab"><h2>4. 順序挑戰 <span class="tag">NEW</span></h2>
+<p>只用乙「避開死路」，能靠換順序讓每張合法配置都一樣容易抽到嗎？先選一個挑戰、自己設計抽法，再揭曉。與上方共用同一張限制表。</p>
+<div class="row challenge"><button id="orderClassic">01 · 誰先抽？</button><button id="orderMix">02 · 洗牌迷思</button><button id="orderShuffle">03 · 混合之力</button><button id="orderLimit">04 · 公平極限</button></div>
+<p id="order-board" class="muted" role="status"></p><p id="order-rules" class="muted"></p>
+<div class="rule"><label for="plan">你的順序方案</label><select id="plan"><option value="fixed">固定一種順序</option><option value="shuffle">24 種順序等機率洗牌</option><option value="mix">兩個順序各一半</option></select></div>
+<div class="row"><div class="rule" id="first-wrap"><label for="first-order">第一種順序</label><select id="first-order"></select></div><div class="rule" id="second-wrap" hidden><label for="second-order">第二種順序</label><select id="second-order"></select></div></div>
+<div class="row"><button id="order-reveal" class="primary">驗證我的方案</button><button id="order-study">檢查所有順序</button></div>
+<div id="order-result" hidden><p id="order-verdict" class="stat" role="status"></p><table class="odds" aria-label="順序方案機率"><thead><tr><th>配置</th><th>ABCD</th><th>你的方案</th><th>等機率目標</th></tr></thead><tbody id="order-probs"></tbody></table><p class="muted">每個配置永遠按 A、B、C、D 的位置寫成四位數，不跟著抽籤順序變動。</p></div>
+<div id="order-audit" hidden><p id="order-audit-text" class="stat"></p><p id="order-proof"></p><details><summary>查看 24 種固定順序的配置偏差</summary><p class="muted">最大偏差為某張完整配置與等機率目標相差最大的百分點。</p><table class="odds"><thead><tr><th>順序</th><th>最大偏差</th></tr></thead><tbody id="order-list"></tbody></table></details></div>
+<p class="muted">洗牌或混合是在抽第一攤前決定順序，不會依途中結果改順序。這裡的公平只指每張完整合法配置等機率，而非各攤的偏好或任何其他公平標準。<a href="#matrix">回限制表 ↑</a></p>
+</section>
 </main>
 <script>
 'use strict';
@@ -64,6 +76,42 @@ function conflict(allowed){
 }
 function frac(n,d){if(!n)return '0';if(n===d)return '1';const gcd=(a,b)=>b?gcd(b,a%b):a;const g=gcd(n,d);return (n/g)+'/'+(d/g);}
 const percent=(n,d)=>Number((100*n/d).toFixed(1))+'%';
+
+const orderCases={orderClassic:[15,3,7,8],orderMix:[13,11,5,3],orderShuffle:[11,11,7,7],orderLimit:[13,12,7,3]};
+function permutations(list){return list.length?list.flatMap((x,i)=>permutations(list.filter((_,j)=>j!==i)).map(t=>[x,...t])):[[]];}
+const orders=permutations(seats).map(o=>o.map(i=>'ABCD'[i]).join(''));
+function orderedDistribution(allowed,order){
+ const positions=[...order].map(ch=>'ABCD'.indexOf(ch)),d=distribution(positions.map(i=>allowed[i]),'safe'),out=new Map();
+ for(const [route,w] of d.out){const map=[];positions.forEach((i,j)=>{map[i]=route[j]});out.set(map.join(''),w);}
+ return {out,den:d.den,failure:d.failure};
+}
+function blend(ds,keys){
+ const out=new Map(keys.map(k=>[k,0]));
+ for(const d of ds)for(const k of keys)out.set(k,out.get(k)+(d.out.get(k)||0));
+ return {out,den:UNIT*ds.length};
+}
+function isEqual(d){return d.out.size>0&&[...d.out.values()].every(w=>w*d.out.size===d.den);}
+function inspectOrders(allowed){
+ const keys=[...distribution(allowed,'uniform').out.keys()].sort();
+ if(!keys.length)return null;
+ const table=orders.map(order=>({order,...orderedDistribution(allowed,order)}));
+ const shuffle=blend(table,keys),fixed=table.filter(isEqual).map(t=>t.order);
+ let pair=null;
+ // Search only 50/50 pairs; no inference about arbitrary mixtures from failure.
+ for(let i=0;i<table.length&&!pair;i++)for(let j=i+1;j<table.length;j++)if(isEqual(blend([table[i],table[j]],keys))){pair=[table[i].order,table[j].order];break;}
+ let certificate=null;
+ for(const k of keys){
+   const weights=table.map(t=>t.out.get(k));
+   const min=Math.min(...weights),max=Math.max(...weights);
+   if(max*keys.length<UNIT||min*keys.length>UNIT){certificate={key:k,min,max};break;}
+ }
+ return {keys,table,shuffle,fixed,pair,certificate};
+}
+function selectedPlan(study,mode,first,second){
+ const a=study.table.find(t=>t.order===first),b=study.table.find(t=>t.order===second);
+ return mode==='shuffle'?study.shuffle:mode==='mix'?blend([a,b],study.keys):a;
+}
+
 const $=id=>document.getElementById(id);
 let allowed=presets.demo.slice(),route=[],failed=false,events=[];
 const grid=[];
@@ -80,7 +128,7 @@ for(let i=0;i<4;i++){
 const spotEls=seats.map(s=>{const d=document.createElement('div');d.className='spot';$('spots').append(d);return d;});
 const used=()=>route.reduce((n,s)=>n|bits[s],0);
 const current=()=>$('mode').value;
-function restart(hide=false){route=[];failed=false;events=[];if(hide)$('analysis').hidden=true;render();}
+function restart(hide=false){route=[];failed=false;events=[];if(hide){$('analysis').hidden=true;resetOrder();}render();}
 function render(){
  for(let i=0;i<4;i++)for(let s=0;s<4;s++){
   const b=grid[i*4+s],on=!!(allowed[i]&bits[s]);b.textContent=on?'✓':'×';b.setAttribute('aria-pressed',String(on));
@@ -96,6 +144,7 @@ function render(){
  $('log').replaceChildren();events.forEach(t=>{const li=document.createElement('li');li.textContent=t;$('log').append(li);});
  $('reveal').disabled=!n;
  if(!n)$('analysis').hidden=true;
+ renderOrderAvailability(n);
 }
 function draw(){
  if($('draw').disabled)return;
@@ -126,6 +175,61 @@ function probability(){
  $('marginal').textContent='丙的 A 攤各位置機率：'+marg.map((n,s)=>(s+1)+' 號 '+percent(n,valid.size)).join('、')+'。';
  $('analysis').hidden=false;
 }
+
+let orderPanel=null;
+function resetOrder(){
+ orderPanel=null;$('order-result').hidden=true;$('order-audit').hidden=true;
+ $('order-probs').replaceChildren();$('order-list').replaceChildren();$('order-audit').querySelector('details').open=false;
+}
+function renderOrderAvailability(n){
+ for(const id of ['order-reveal','order-study'])$(id).disabled=!n;
+ $('order-board').textContent=n?'目前有 '+n+' 張合法配置，可以試任何方案。':'目前沒有合法配置。請選挑戰或調整限制表。';
+ $('order-rules').textContent=allowed.map((mask,i)=>'ABCD'[i]+'：'+(seats.filter(s=>mask&bits[s]).map(s=>s+1).join('、')||'無')).join('；');
+ if(!n){$('order-result').hidden=true;$('order-audit').hidden=true;}
+}
+function setPlan(){
+ const m=$('plan').value;
+ $('first-wrap').hidden=m==='shuffle';$('second-wrap').hidden=m!=='mix';$('order-result').hidden=true;
+}
+for(const id of ['first-order','second-order'])for(const order of orders){
+ const opt=document.createElement('option');opt.value=order;opt.textContent=order;$(id).append(opt);
+}
+$('second-order').value='BACD';
+for(const id of Object.keys(orderCases))$(id).addEventListener('click',()=>{
+ allowed=orderCases[id].slice();$('plan').value='fixed';$('first-order').value='ABCD';$('second-order').value='BACD';setPlan();restart(true);
+});
+for(const id of ['plan','first-order','second-order'])$(id).addEventListener('change',setPlan);
+function studyNow(){return orderPanel||(orderPanel=inspectOrders(allowed));}
+function displayPlan(){
+ const s=studyNow();if(!s)return;
+ const m=$('plan').value,a=$('first-order').value,b=$('second-order').value,d=selectedPlan(s,m,a,b);
+ const label=m==='shuffle'?'24 種等機率':m==='mix'?a+'／'+b+' 各半':a;
+ $('order-verdict').textContent=label+'：'+(isEqual(d)?'成功！每張合法配置都是 '+frac(1,s.keys.length)+'。':'仍有偏差。每張配置應該是 '+frac(1,s.keys.length)+'。試試另一個方案。');
+ const tbody=$('order-probs');tbody.replaceChildren();
+ for(const key of s.keys){
+  const tr=document.createElement('tr'),first=document.createElement('td');first.textContent=key;tr.append(first);
+  for(const [n,den] of [[s.table[0].out.get(key),UNIT],[d.out.get(key),d.den],[1,s.keys.length]]){
+   const td=document.createElement('td'),small=document.createElement('small'),meter=document.createElement('div'),bar=document.createElement('span');
+   td.textContent=frac(n,den);small.textContent=percent(n,den);meter.className='meter';bar.style.width=100*n/den+'%';meter.append(bar);td.append(small,meter);tr.append(td);
+  }
+  tbody.append(tr);
+ }
+ $('order-result').hidden=false;
+}
+function displayAudit(){
+ const s=studyNow();if(!s)return;
+ $('order-audit-text').textContent='24 種固定順序中，'+s.fixed.length+' 種能消除偏差。'+(s.fixed.length?'例如 '+s.fixed[0]+'。':'沒有任何一種單獨可行。')+' 等機率洗牌'+(isEqual(s.shuffle)?'可以':'不可以')+'。'+(s.pair?'兩種順序各半可用 '+s.pair.join('／')+'。':'未找到兩種順序各半的解。');
+ const c=s.certificate,n=s.keys.length;
+ $('order-proof').textContent=c?'不可能證明：配置 '+c.key+' 在任何固定順序的機率介於 '+frac(c.min,UNIT)+' 與 '+frac(c.max,UNIT)+'，而均勻需要 '+frac(1,n)+'。任何事前決定順序的機率混合仍在此區間，因此也無法成功。':(!s.fixed.length&&!isEqual(s.shuffle)&&!s.pair?'其他不同比例混合是否能成功，本頁不判定。':'');
+ const tbody=$('order-list');tbody.replaceChildren();
+ for(const t of s.table){
+  const tr=document.createElement('tr'),a=document.createElement('td'),b=document.createElement('td');
+  a.textContent=t.order;const max=Math.max(...s.keys.map(k=>Math.abs(t.out.get(k)*n-UNIT)));b.textContent=max?Number((100*max/(UNIT*n)).toFixed(2))+' 個百分點':'0 · 等機率';tr.append(a,b);tbody.append(tr);
+ }
+ $('order-audit').hidden=false;
+}
+$('order-reveal').addEventListener('click',displayPlan);$('order-study').addEventListener('click',displayAudit);
+
 for(const k of Object.keys(presets))$(k).addEventListener('click',()=>{allowed=presets[k].slice();restart(true);});
 $('mode').addEventListener('change',()=>restart());$('draw').addEventListener('click',draw);$('reset').addEventListener('click',()=>restart());$('reveal').addEventListener('click',probability);restart(true);
 </script></html>

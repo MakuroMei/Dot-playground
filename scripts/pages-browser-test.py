@@ -31,10 +31,20 @@ with sync_playwright() as p:
     if len(sys.argv)>2:page.screenshot(path=sys.argv[2],full_page=False)
     for entry in catalog:
         page.goto(landing)
-        card=page.locator(f'a[href="{entry["path"]}"]')
+        card=page.locator(f'a.card[href="{entry["path"]}"]')
         card.tap()
         page.wait_for_url((root/"docs"/entry["path"]).as_uri())
         assert page.url==(root/"docs"/entry["path"]).as_uri(),entry
         assert entry["title"].split("？")[0] in page.title() or page.locator("h1").count()>0,entry
+    page.goto(landing)
+    feature_path=root/"pages-feature.json"
+    if feature_path.exists():
+        feature=json.loads(feature_path.read_text())
+        if feature["atCatalogHead"]==max(catalog,key=lambda e:int(e["id"]))["id"]:
+            item=next(e for e in catalog if e["id"]==feature["id"])
+            expect(page.locator(".latest-update a")).to_have_text("最近更新："+item["title"])
+            page.locator(".latest-update a").tap()
+            page.wait_for_url((root/"docs"/item["path"]).as_uri())
+        else: expect(page.locator(".latest-update")).to_have_count(0)
     assert not errors and not network,(errors,network)
     print(f"Opened {len(catalog)} links; mobile search, category filters, no overflow or external requests passed.")

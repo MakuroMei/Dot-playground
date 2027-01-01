@@ -101,7 +101,7 @@
     "id": "015",
     "title": "最後一格",
     "kind": "experiment",
-    "summary": "四攤抽四格，避開死路就等於每種配置都公平嗎？自己改規則再揭曉。",
+    "summary": "自訂四攤四格，新增順序挑戰：固定、洗牌或混合順序，哪種能讓配置等機率？",
     "path": "experiments/015-last-slot/index.html"
   },
   {
