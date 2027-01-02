@@ -117,5 +117,12 @@
     "kind": "game",
     "summary": "電話回答最多有一個錯誤。判斷何時該再問、何時能安心還包。",
     "path": "experiments/017-lost-and-found/index.html"
+  },
+  {
+    "id": "018",
+    "title": "打烊取車",
+    "kind": "game",
+    "summary": "七台車依序離場，試著提前挪車，讓停車場最少次調度收班。",
+    "path": "experiments/018-parking-close/index.html"
   }
 ]

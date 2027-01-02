@@ -1,0 +1,121 @@
+<!doctype html>
+<html lang="zh-Hant-TW">
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>打烊取車｜夜間停車場</title>
+<style>
+:root{color-scheme:dark;--bg:#131d28;--panel:#243442;--line:#536875;--mint:#8ddbbc;--gold:#ffd081;--ink:#eff4f2;--dim:#bacbce}*{box-sizing:border-box}
+body{margin:0;background:radial-gradient(ellipse at 50% 0,#304751,var(--bg) 45%);color:var(--ink);font:16px/1.5 system-ui,sans-serif}main{max-width:42rem;margin:auto;padding:14px}h1{font-size:2.2rem;margin:.2rem 0;color:var(--gold);line-height:1.15}h2{font-size:1.1rem;margin:0 0 .5rem}p{margin:.45rem 0 .85rem}.tag{font-size:.8rem;font-weight:bold;letter-spacing:.12em;color:var(--mint)}.muted{color:var(--dim);font-size:.88rem}.panel{background:var(--panel);border:1px solid var(--line);border-radius:14px;padding:12px;margin:12px 0}.row{display:flex;flex-wrap:wrap;gap:8px;align-items:flex-end}.row>*{flex:1;min-width:0}.row>label{flex:1.6}button,select{font:inherit;color:inherit;background:#15252e;border:1px solid var(--line);border-radius:9px;min-height:44px;padding:8px;max-width:100%}select{width:100%;margin-top:2px}button:not(:disabled){cursor:pointer}button:disabled{opacity:.46}button:focus-visible,select:focus-visible,summary:focus-visible{outline:3px solid var(--gold);outline-offset:3px}.primary{background:var(--gold);color:#26302b;font-weight:bold}.stats{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:6px;margin:10px 0}.stat{background:#15252e;padding:8px;border-radius:9px;text-align:center;font-size:.8rem;color:var(--dim)}.stat strong{display:block;color:var(--gold);font-size:1.4rem;line-height:1.2}.queue{display:flex;gap:4px;margin:8px 0;justify-content:center}.ticket{width:32px;height:30px;border-radius:6px;border:1px solid var(--line);display:grid;place-items:center;font-weight:bold;background:#182b34}.ticket[data-done=true]{color:var(--mint);opacity:.6;text-decoration:line-through}.ticket[data-next=true]{border-color:var(--gold);background:var(--gold);color:#253239}.lot{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:7px;margin-top:4px}.lane{background:#1b2931;border:2px solid #647580;padding:6px;display:flex;flex-direction:column;gap:5px;align-items:stretch;min-width:0;opacity:1!important}.lane:disabled{border-color:#52636c;filter:saturate(.78);cursor:default}.lane[data-selected=true]{border-color:var(--gold);box-shadow:0 0 0 1px var(--gold)}.lane[data-target=true]{border-style:dashed;border-color:var(--mint)}.lane strong{font-size:.9rem;color:var(--dim)}.car,.empty{display:flex;align-items:center;justify-content:center;position:relative;border-radius:10px;height:58px;min-width:0;border:1px dashed #536875;color:#8fa0a6;font-size:.8rem}.car{background:#41687c;border-style:solid;border-color:#9ab0b4;color:white;font-size:1.35rem;font-weight:bold;padding:5px 0}.car::before,.car::after{content:'';position:absolute;left:17%;right:17%;height:5px;background:#203b4a;border-radius:4px}.car::before{top:4px}.car::after{bottom:4px}.car[data-front=true]{border:2px solid white}.car[data-next=true]{background:#b17b39;color:#fff6d6;border-color:var(--gold)}.car[data-next=true]::before,.car[data-next=true]::after{background:#6d4a29}.front{font-size:.75rem;color:var(--dim);min-height:1.2em;text-align:center}.exit{text-align:center;color:var(--mint);letter-spacing:.12em;font-size:.8rem;border-top:3px dashed var(--line);margin-top:6px;padding:6px}#status{min-height:3.4em;background:#192b32;border-radius:8px;padding:8px;font-size:.92rem}ol{padding-left:1.65em;margin:.5em 0}li{margin:.25em 0}summary{cursor:pointer;color:var(--mint);min-height:44px;padding:8px 0}#result{border-color:var(--gold)}[hidden]{display:none!important}footer{color:var(--dim);font-size:.8rem;margin:12px 0}
+</style>
+<main>
+<header><div class="tag">POU / 018 · 夜間停車場</div><h1>打烊取車</h1><p>七位車主排好取車順序，三條車道卻塞得滿滿。只要下一號車到了出口就自動離場；其餘車每挪一條道算一次。能用幾次挪車打完這場收班？</p></header>
+<section class="panel">
+<div class="row"><label for="case">停車場<select id="case"><option value="0">01 · 開門營業</option><option value="1">02 · 空位陷阱</option><option value="2">03 · 提前清路</option><option value="3">隨機場次</option></select></label><button id="new">抽新場</button></div>
+<label for="mode" style="display:block;margin-top:10px">調度規則<select id="mode"><option value="all">自由挪車</option><option value="block">只移目前擋路的車</option></select></label><p class="muted">只移擋路車模式只能挪下一位車主所在道的最前方車。切換規則會從同一場次重新開始；不限時間。車輛自動離場不算挪車。</p>
+<div class="stats"><div class="stat">已取車<strong id="done">0/7</strong></div><div class="stat">挪車次數<strong id="moves">0</strong></div><div class="stat">最少目標<strong id="target">—</strong></div></div>
+<div class="queue" id="queue" aria-label="車主取車順序"></div>
+<p class="muted" style="text-align:center;margin:0">車庫深處 ↑ · 白框是最前方的車</p>
+<div class="lot" id="lot"></div><div class="exit">↓ 出入口 ↓</div>
+<p id="status" role="status"></p>
+<div class="row"><button id="undo">上一步</button><button id="reset">重來</button><button id="hint">提示</button></div>
+<p id="hint-text" class="muted" hidden></p>
+</section>
+<section id="result" class="panel" hidden aria-live="polite"><h2 id="result-title"></h2><p id="result-text"></p><p id="first-analysis"></p><details id="compare"><summary>看看兩種規則的最短挪車路線</summary><div id="replays"></div></details><button class="primary" id="retry">再挑戰同一場</button></section>
+<section class="panel"><h2>調度紀錄</h2><p id="empty-log" class="muted">還沒挪車。</p><ol id="log"></ol></section>
+<details class="panel"><summary>研究筆記：貪婪挪車與提前整理</summary><p>固定三道起始長度 3、2、2，把 1–7 號車所有排列枚舉 5,040 場。260 場只挪當前擋路車會多花至少一步；1,181 場「只挪擋路車且優先最空車道、平手選最左」會比自由最短解多挪；其中 62 場唯一最優起手不是目前擋路車。</p><p>這是遊戲規則的有限枚舉，不是真實停車場的營運模型。自由規則下可提前移動任何車，所有離場依序且不計費。</p></details>
+<footer>離線單頁遊戲 · 純虛構 · 不保存或上傳資料。</footer>
+</main>
+<script id="logic">
+const CAP=3,LANES=3,TOTAL=7;
+const clone=b=>b.map(s=>s.slice());
+const key=b=>b.map(s=>s.join('')).join('/');
+function nextCar(b){return TOTAL+1-b.flat().length;}
+function normalize(board){const b=clone(board),out=[];while(true){const n=nextCar(b),i=b.findIndex(s=>s.at(-1)===n);if(i<0)break;b[i].pop();out.push(n);}return {b,out};}
+function actions(b,restricted=false){
+ const next=nextCar(b),target=b.findIndex(s=>s.includes(next)),out=[];
+ for(let i=0;i<LANES;i++)if(b[i].length&&(!restricted||i===target))for(let j=0;j<LANES;j++)if(i!==j&&b[j].length<CAP)out.push([i,j]);
+ return out;
+}
+function move(b,i,j){if(!actions(b).some(a=>a[0]===i&&a[1]===j))return null;const x=clone(b),car=x[i].pop();x[j].push(car);const r=normalize(x);return {...r,car};}
+function solve(board,restricted=false){
+ const start=normalize(board).b,root=key(start),q=[start],seen=new Map([[root,null]]);
+ for(let k=0;k<q.length;k++){
+  const b=q[k],s=key(b);
+  if(!b.flat().length){const path=[];let t=s;while(seen.get(t)){const v=seen.get(t);path.push(v.action);t=v.prev;}return path.reverse();}
+  for(const a of actions(b,restricted)){const dest=move(b,...a).b,t=key(dest);if(seen.has(t))continue;seen.set(t,{prev:s,action:a});q.push(dest);}
+ }
+ return null;
+}
+function greedy(board){let b=normalize(board).b,path=[];while(b.flat().length){const a=actions(b,true).sort((x,y)=>b[x[1]].length-b[y[1]].length||x[1]-y[1])[0];if(!a)return null;path.push(a);b=move(b,...a).b;}return path;}
+function shuffled(rng=Math.random){const a=Array.from({length:TOTAL},(_,i)=>i+1);for(let i=a.length-1;i>0;i--){const j=Math.floor(rng()*(i+1));[a[i],a[j]]=[a[j],a[i]];}return [a.slice(0,3),a.slice(3,5),a.slice(5)];}
+const cases=[[[4,3,1],[6,7],[2,5]],[[1,6,3],[2,5],[4,7]],[[2,5,6],[3,1],[4,7]]];
+function randomBoard(rng=Math.random,previous=null){
+ let b;for(let i=0;i<20;i++){b=shuffled(rng);if(key(b)!==previous&&solve(b).length>=2)return b;}return clone(cases.find(c=>key(c)!==previous));
+}
+function replay(board,path){
+ let b=normalize(board).b;
+ return path.map(a=>{const r=move(b,...a);if(!r)throw Error('Invalid replay');b=r.b;return {a,car:r.car,out:r.out};});
+}
+</script>
+<script>
+const $=id=>document.getElementById(id),names=['A','B','C'];
+let initial,board,history=[],selected=null,goal=0,autoOut=[];
+const restricted=()=>$('mode').value==='block',lanes=[];
+for(let i=0;i<LANES;i++){const btn=document.createElement('button');btn.type='button';btn.className='lane';btn.addEventListener('click',()=>tap(i));$('lot').append(btn);lanes.push(btn);}
+const tickets=Array.from({length:TOTAL},(_,i)=>{const el=document.createElement('span');el.className='ticket';el.textContent=i+1;$('queue').append(el);return el});
+function start(newBoard=false){
+ const n=Number($('case').value);
+ if(newBoard||!initial)initial=n===3?randomBoard(Math.random,initial?key(initial):null):clone(cases[n]);
+ const r=normalize(initial);board=r.b;autoOut=r.out;history=[];selected=null;goal=solve(initial,restricted()).length;$('result').hidden=true;$('compare').open=false;$('hint-text').hidden=true;render();
+}
+function tap(i){
+ if(!board.flat().length)return;
+ const acts=actions(board,restricted());
+ if(selected===null){if(acts.some(a=>a[0]===i))selected=i;render();return;}
+ if(selected===i){selected=null;render();return;}
+ if(!acts.some(a=>a[0]===selected&&a[1]===i))return;
+ const a=[selected,i],r=move(board,...a);
+ history.push({before:clone(board),a,car:r.car,out:r.out});board=r.b;selected=null;$('hint-text').hidden=true;render();
+}
+function describe(r){return names[r.a[0]]+' → '+names[r.a[1]]+'：挪 '+r.car+' 號'+(r.out.length?'；'+r.out.join('、')+' 號離場':'');}
+function render(){
+ const n=nextCar(board),done=n>TOTAL,acts=actions(board,restricted());
+ $('done').textContent=(n-1)+'/7';$('moves').textContent=history.length;$('target').textContent=goal;
+ tickets.forEach((el,i)=>{el.dataset.done=String(i+1<n);el.dataset.next=String(i+1===n)});
+ lanes.forEach((btn,i)=>{
+  const cars=board[i],canSelect=acts.some(a=>a[0]===i),canTarget=selected!==null&&acts.some(a=>a[0]===selected&&a[1]===i);
+  btn.dataset.selected=String(selected===i);btn.dataset.target=String(canTarget);
+  btn.disabled=done||(selected===null?!canSelect:selected!==i&&!canTarget);
+  btn.setAttribute('aria-label',names[i]+' 車道：'+(cars.length?'從後往前 '+cars.join('、')+'，最前 '+cars.at(-1)+' 號':'空道')+'，'+(CAP-cars.length)+' 空位');
+  btn.setAttribute('aria-pressed',String(selected===i));
+  const strong=document.createElement('strong');strong.textContent=names[i]+' 道';
+  const cells=Array.from({length:CAP},(_,j)=>{const car=cars[j],s=document.createElement('span');s.className=car?'car':'empty';s.textContent=car||'空位';if(car){s.dataset.front=String(j===cars.length-1);s.dataset.next=String(car===n)}return s;});
+  const label=document.createElement('span');label.className='front';label.textContent=selected===i?'已選，點可取消':canTarget?'可移入':cars.length?'前方 '+cars.at(-1)+' 號':'空道';
+  btn.replaceChildren(strong,...cells,label);
+ });
+ const last=history.at(-1),recent=last?describe(last):autoOut.length?'開場 '+autoOut.join('、')+' 號自動離場':'';
+ $('status').textContent=done?'全數離場！':selected===null?((recent?recent+'。 ':'')+'下一位 '+n+' 號。點一條車道選最前方的車。'):'已選 '+names[selected]+' 道的 '+board[selected].at(-1)+' 號，點另一條有空位的車道。';
+ $('undo').disabled=!history.length;$('hint').disabled=done;$('empty-log').hidden=history.length>0;
+ $('log').replaceChildren(...history.map(e=>{const li=document.createElement('li');li.textContent=describe(e);return li}));
+ if(done)finish();else $('result').hidden=true;
+}
+function finish(){
+ const free=solve(initial),block=solve(initial,true),g=greedy(initial),n=history.length;
+ $('result-title').textContent=n===goal?'完美收班！':'全數取車完成';
+ $('result-text').textContent='你挪了 '+n+' 次。本模式最短 '+goal+' 次。自由調度最低 '+free.length+' 次，只挪擋路車最低 '+block.length+' 次；指定「最空車道」策略 '+g.length+' 次。';
+ const first=history[0];if(first){const after=move(first.before,...first.a).b,cost=1+solve(after,restricted()).length;
+  $('first-analysis').textContent='你的第一手是 '+describe(first)+'。這個起手即使後面都最佳，至少也要 '+cost+' 次。'+(cost>goal?'第一手已經少了最短路線。':'第一手仍可走最短路線。');
+ }else $('first-analysis').textContent='開場即可依序取完，不需要挪車。';
+ $('replays').replaceChildren(...[[free,'自由挪車'],[block,'只挪擋路車']].map(([path,title])=>{
+  const div=document.createElement('div'),h=document.createElement('h3');h.textContent=title+' · '+path.length+' 次';const ol=document.createElement('ol');for(const r of replay(initial,path)){const li=document.createElement('li');li.textContent=describe(r);ol.append(li)}div.append(h,ol);return div;
+ }));
+ $('result').hidden=false;
+}
+$('hint').addEventListener('click',()=>{
+ const p=solve(board,restricted()),a=p&&p[0];if(!a)return;
+ $('hint-text').textContent='仍需至少 '+p.length+' 次挪車。可先把 '+names[a[0]]+' 道的 '+board[a[0]].at(-1)+' 號移去 '+names[a[1]]+' 道。';$('hint-text').hidden=false;
+});
+$('undo').addEventListener('click',()=>{if(!history.length)return;board=history.pop().before;selected=null;$('compare').open=false;$('hint-text').hidden=true;render()});
+$('case').addEventListener('change',()=>start(true));$('mode').addEventListener('change',()=>start());
+$('new').addEventListener('click',()=>{$('case').value='3';start(true)});$('reset').addEventListener('click',()=>start());$('retry').addEventListener('click',()=>start());start(true);
+</script>
+</html>

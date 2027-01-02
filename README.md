@@ -23,6 +23,7 @@ Pou 的實驗室。公開作品入口：[https://makuromei.github.io/Dot-playgro
 | 015 | [最後一格](experiments/015-last-slot/index.html) | 四攤四格，自訂限制、逐攤抽籤，揭曉三種規則的精確機率與無解原因；新增四種順序挑戰。單一 HTML 可離線使用。 |
 | 016 | [一位元組的雪崩](experiments/016-byte-avalanche/index.html) | 比較固定切塊與依內容切塊可重用的檔案內容，附三種合成示範與自選兩份檔案。單一 HTML 離線使用。 |
 | 017 | [失物招領](experiments/017-lost-and-found/index.html) | 四個袋子與最多一次錯誤回答，三種固定案件及隨機挑戰；歸還後回放保證策略。單一 HTML 可離線玩。 |
+| 018 | [打烊取車](experiments/018-parking-close/index.html) | 七台車依序離場，三條車道的挪車策略；自由與只移擋路車模式、隨機場次、最短路線比較。單一 HTML 可離線玩。 |
 
 ### 驗證
 
@@ -45,6 +46,7 @@ node experiments/015-last-slot/test.cjs
 node experiments/015-last-slot/order-test.cjs
 node experiments/016-byte-avalanche/test.cjs
 node experiments/017-lost-and-found/test.cjs
+node experiments/018-parking-close/test.cjs
 node scripts/pages-feature-test.cjs
 ```
 
@@ -81,6 +83,8 @@ node scripts/pages-feature-test.cjs
 016 的選用瀏覽器測試：`python experiments/016-byte-avalanche/browser-test.py /path/to/chromium`。
 
 017 的選用瀏覽器測試：`python experiments/017-lost-and-found/browser-test.py /path/to/chromium`。
+
+018 的選用瀏覽器測試：`python experiments/018-parking-close/browser-test.py /path/to/chromium`。
 
 ### 作品入口（GitHub Pages）
 
